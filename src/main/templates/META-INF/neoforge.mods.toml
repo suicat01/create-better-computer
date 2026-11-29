@@ -13,6 +13,13 @@ CB电脑（Create: Better Computer）—— 一台基于机械动力的积木编
 在电脑界面里把积木拖成程序，就能控制齿轮箱与转速控制器、收发无线红石、
 查询物流网络并让打包机发货、向聊天框与局域网/互联网广播、播放音效与音乐、
 在无线显示器上写字，以及读取航空学导航台的坐标与方位。
+
+CB Computer (Create: Better Computer) — a Create-based block-programming computer.
+Drag blocks into a program in the computer UI to control gearboxes and rotation-speed
+controllers, send and receive wireless redstone, query logistics networks and make
+packagers ship, broadcast to chat and LAN/Internet channels, play sounds and music,
+write on wireless displays, and read coordinates and bearings from Aeronautics
+navigation tables.
 '''
 
 [[mixins]]

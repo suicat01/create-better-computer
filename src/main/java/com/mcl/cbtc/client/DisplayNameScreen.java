@@ -41,8 +41,10 @@ public class DisplayNameScreen extends Screen {
         name.setMaxLength(48);
         name.setHint(Component.translatable("cbtc.display.name.default_hint", deviceName));
         name.setValue(initialName);
-        name.setFocused(true);
+        // 先加入控件再聚焦，IMBlocker 会丢弃未渲染控件发起的焦点请求
         addRenderableWidget(name);
+        setFocused(name);
+        name.setFocused(true);
         addRenderableWidget(Button.builder(Component.translatable("cbtc.display.name.confirm"), button -> confirm())
                 .bounds(x, y + 32, 96, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("cbtc.display.name.default"), button -> {

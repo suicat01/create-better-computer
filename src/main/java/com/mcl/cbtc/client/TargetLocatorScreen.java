@@ -34,8 +34,10 @@ public class TargetLocatorScreen extends Screen {
         xBox = new EditBox(font, left, top, 96, 20, Component.translatable("cbtc.target_locator.x"));
         xBox.setMaxLength(24);
         xBox.setValue(format(initialX));
-        xBox.setFocused(true);
+        // 先加入控件再聚焦，IMBlocker 会丢弃未渲染控件发起的焦点请求
         addRenderableWidget(xBox);
+        setFocused(xBox);
+        xBox.setFocused(true);
         zBox = new EditBox(font, left + 104, top, 96, 20, Component.translatable("cbtc.target_locator.z"));
         zBox.setMaxLength(24);
         zBox.setValue(format(initialZ));

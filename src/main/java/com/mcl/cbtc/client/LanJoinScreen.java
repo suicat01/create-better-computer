@@ -37,8 +37,10 @@ public class LanJoinScreen extends Screen {
         idField.setMaxLength(48);
         idField.setHint(Component.translatable("cbtc.lan.id.hint"));
         idField.setValue(initialId);
-        idField.setFocused(true);
+        // 先加入控件再聚焦，IMBlocker 会丢弃未渲染控件发起的焦点请求
         addRenderableWidget(idField);
+        setFocused(idField);
+        idField.setFocused(true);
 
         passwordField = new EditBox(font, x, y + 32, 200, 20, Component.translatable("cbtc.lan.password"));
         passwordField.setMaxLength(48);

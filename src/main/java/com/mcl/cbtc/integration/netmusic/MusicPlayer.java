@@ -53,17 +53,18 @@ public final class MusicPlayer {
      * @param source 发声位置，决定立体声定位
      */
     public static void play(BlockPos source, String url, String name, int seconds, String artists) {
-        play(source, url, name, seconds, artists, 1.0f, java.util.Set.of());
+        play(source, url, name, seconds, artists, 1.0f, 0, java.util.Set.of());
     }
 
     /**
      * 播放一首歌，并限制发声范围。
      *
      * @param volume    音量（0~1）
+     * @param range     可听范围（格）；0 表示不做距离限制
      * @param listeners 允许听到的玩家；为空表示不做限制
      */
     public static void play(BlockPos source, String url, String name, int seconds, String artists,
-                            float volume, java.util.Set<UUID> listeners) {
+                            float volume, int range, java.util.Set<UUID> listeners) {
         String key = source.getX() + "," + source.getY() + "," + source.getZ();
         // 同一首歌在同一位置还在播（或正在解析直链）时直接忽略：
         // 播放积木常放在循环里，重复请求会让声音池瞬间被打满，进而拖死游戏
@@ -76,9 +77,10 @@ public final class MusicPlayer {
         playingUrl = url;
         pending = true;
         float clamped = (float) Math.max(0, Math.min(1, volume));
+        int radius = Math.max(0, range);
         MusicPlayManager.play(url, name, resolved -> {
             LyricRecord lyric = fetchLyric(url, name);
-            current = new CBCMusicSound(source, resolved, seconds, lyric, clamped);
+            current = new CBCMusicSound(source, resolved, seconds, lyric, clamped, radius);
             current.songName = name;
             current.artist = artists;
             pending = false;
@@ -170,20 +172,30 @@ public final class MusicPlayer {
         private final int totalTicks;
         private final BlockPos pos;
         private final @Nullable LyricRecord lyricRecord;
+        /** 积木里设置的音量，按距离淡出时以它为基准。 */
+        private final float baseVolume;
+        /** 可听范围（格）；0 表示不做距离限制。 */
+        private final int range;
         private int tick;
         private String songName = "";
         private String artist = "";
 
         CBCMusicSound(BlockPos pos, URL songUrl, int timeSecond, @Nullable LyricRecord lyricRecord,
-                      float volume) {
+                      float volume, int range) {
             super(InitSounds.NET_MUSIC.get(), SoundSource.RECORDS, SoundInstance.createUnseededRandom());
+            // 音效实例默认是 LINEAR 衰减，OpenAL 的线性衰减距离被硬编码在 16 格内，
+            // 不管积木填多大范围都听不到 16 格之外。这里关掉引擎自带的衰减，
+            // 改由 tick 按积木配置的范围自己做远近淡出，传播距离才与积木一致。
+            this.attenuation = SoundInstance.Attenuation.NONE;
             this.songUrl = songUrl;
             this.x = pos.getX() + 0.5f;
             this.y = pos.getY() + 0.5f;
             this.z = pos.getZ() + 0.5f;
             this.tickTimes = Math.max(1, timeSecond) * 20;
             this.totalTicks = this.tickTimes;
-            this.volume = volume <= 0 ? 1.0f : volume;
+            this.baseVolume = volume <= 0 ? 1.0f : volume;
+            this.volume = this.baseVolume;
+            this.range = Math.max(0, range);
             this.pos = pos;
             this.lyricRecord = lyricRecord;
         }
@@ -198,7 +210,30 @@ public final class MusicPlayer {
                 // 播完了：保留声源键让上报器把"已停止"发出去，再清空当前实例
                 current = null;
                 stop();
+                return;
             }
+            updateRangeVolume();
+        }
+
+        /** 按与本地玩家的距离淡出音量；走出配置范围就停止，等价于真正的传播范围。 */
+        private void updateRangeVolume() {
+            if (range <= 0) {
+                this.volume = baseVolume;
+                return;
+            }
+            net.minecraft.client.player.LocalPlayer player =
+                    net.minecraft.client.Minecraft.getInstance().player;
+            if (player == null) {
+                return;
+            }
+            double distance = Math.sqrt(player.distanceToSqr(x, y, z));
+            if (distance > range) {
+                // 走出范围只静音，不销毁实例：服务端只会在开播时给范围内玩家下发一次，
+                // 一旦停止，玩家走回来也拿不到新的下发，音乐就再也接不上了
+                this.volume = 0.0f;
+                return;
+            }
+            this.volume = baseVolume * (float) Math.max(0.0, 1.0 - distance / range);
         }
 
         void stopNow() {

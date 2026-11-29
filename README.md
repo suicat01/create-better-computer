@@ -2,7 +2,7 @@
 
 一个基于 NeoForge 1.21.1 的机械动力（Create）附属模组：用积木搭程序的 **CB电脑**，附带拓展模块、外设绑定、无线红石、局域网 / 互联网通信、齿轮箱控制、无线显示、网络音乐与航空学联动。
 
-版本：1.1.3.1-beta（测试版）
+版本：1.1.3.2-beta（测试版）
 
 ## 能做什么
 
@@ -19,7 +19,7 @@
 
 1. 安装 NeoForge 21.1.228+（Minecraft 1.21.1）与 Java 21。
 2. 把前置模组放进 `mods/`：**Create 6.0.10**、**Create Aeronautics 1.3.2**、**Sable 2.0.6**。
-3. 把 `cbtc-1.1.3.1-beta.jar` 放进 `mods/`。
+3. 把 `cbtc-1.1.3.2-beta.jar` 放进 `mods/`。
 4. 可选：JEI（查看捏塑与配方）、Curios（磁石挂件放任意饰品槽）、网络音乐机（网络歌曲积木）。
 
 ## 文档
@@ -40,7 +40,7 @@ gradlew.bat build
 ./gradlew build
 ```
 
-构建产物位于 `build/libs/cbtc-1.1.3.1-beta.jar`。
+构建产物位于 `build/libs/cbtc-1.1.3.2-beta.jar`。
 
 ## 目录结构
 
@@ -60,5 +60,72 @@ local-maven/         # DevLaunch 本地仓库
 本模组的智能炮座 / 智能固定炮座依赖 Create Big Cannons，未安装时相关方块与积木不会注册，其余功能照常可用。
 
 ## 许可证
+
+MIT
+
+---
+
+# Create: Better Computer (CBTC) — English
+
+A Create add-on for NeoForge 1.21.1: the **CB Computer** is a console you program with stacked blocks, bundled with expander modules, peripheral binding, wireless redstone, LAN / Internet messaging, gearbox control, wireless displays, network music and Aeronautics integration.
+
+Version: 1.1.3.2-beta (Beta)
+
+## What it does
+
+- **Block programming**: 11 categories — Events, Control, Data, Math, Create, Broadcast, LAN, Internet, Display, Aeronautics and Sound — with drag-and-drop stacking, branches and copy/paste. Channel selectors have a search box and support pinyin search when Just Enough Characters is installed.
+- **Control Create**: CB Program Gearbox, smart rotation-speed controller, wireless redstone send/receive (including latching wireless redstone and cable switches), stockpile queries and packager shipping.
+- **Networking**: multiple computers talk over a LAN, plus a server-wide shared Internet channel and chat send/receive.
+- **Expandable peripherals**: Typewriter, Speaker, Lecture Stone, Navigation Table, Locator Module, Structure Schematic Sensor, Information Relay, gun-style remote, and the gunner's aiming component.
+- **Fire-control units**: the Sentry Mechanical Arm shares one fire-control block set with the mod's Smart Cannon Mount / Smart Fixed Cannon Mount. "Fire-control aim" has a single "aim target" socket that accepts crosshair, horizontal/vertical angles or crosshair offset, and the unit fires on redstone after assembly. The new "Predict Shell Impact" block draws the impact ring and incoming-angle line in the world using the loaded shell's real ballistics, and the marker follows vehicles when the impact lands on a Sable physics structure.
+- **Big Cannons integration**: the Smart Cannon Mount / Smart Fixed Cannon Mount recreate the Create Big Cannons cannon mount with recolored textures and no shaft; they can be aimed by the CB Computer and loaded by vanilla Mechanical Arms and Sergeant Valery, or fed by hoppers / pipes.
+- **Sergeant Valery**: a programmable cannon-loading arm. Five-row "Fill / Blank" programs pull ammo from the container below and load warheads and propellant into cannons fitted with a quick-firing breech; it can bind multiple cannons and rotate between them using the configured distribution mode.
+- **Side content**: the Sculpting Hand of Creation turns mobs into computer parts, Blaze Cake turns blazes into Super Blazes, and the Hercules Engine — the core material of Sergeant Valery — is produced by a nine-round Sequenced Assembly.
+
+## Installation
+
+1. Install NeoForge 21.1.228+ (Minecraft 1.21.1) and Java 21.
+2. Put the dependencies into `mods/`: **Create 6.0.10**, **Create Aeronautics 1.3.2**, **Sable 2.0.6**.
+3. Put `cbtc-1.1.3.2-beta.jar` into `mods/`.
+4. Optional: JEI (sculpting and recipes), Curios (put the lodestone charm in any trinket slot), Net Music (network song blocks).
+
+## Documentation
+
+Full gameplay guide, block / item compendium, every block's description, recipes and production chains, FAQ — available in Chinese and English:
+
+**[Player Manual](docs/玩家手册.md)**
+
+## Building
+
+This repository does not ship any third-party mod files; `libs/` is empty by default. Before building, follow the list in [libs/README.md](libs/README.md) and place the dependencies in `libs/` with the exact same file names.
+
+```bash
+# Windows
+gradlew.bat build
+
+# macOS / Linux
+./gradlew build
+```
+
+The output jar is `build/libs/cbtc-1.1.3.2-beta.jar`.
+
+## Repository layout
+
+```
+src/main/java        # mod sources
+src/main/resources   # assets / data
+src/main/templates   # neoforge.mods.toml template
+docs/                # player manual (bilingual)
+libs/                # build dependencies, download them yourself, see libs/README.md
+local-maven/         # DevLaunch local repository
+```
+
+## Compatibility notes
+
+**The Sentry Mechanical Arm is an unofficial integration.** No official 1.21.1 build of Create: Sentry Mechanical Arm has been released yet, so this mod's support (aiming, firing, reloading, ammo reading) is implemented against the community's 1.21.1 port. Once upstream publishes an official 1.21.1 build, this mod will switch to the official interfaces; until then, treat the community build as the reference for this feature.
+
+The Smart Cannon Mount / Smart Fixed Cannon Mount depend on Create Big Cannons. Without it, the related blocks and blocks do not get registered and everything else keeps working.
+
+## License
 
 MIT

@@ -32,3 +32,40 @@ aeronautics/dev.simulated_team.simulated.simulated-neoforge-1.21.1-1.3.2.jar
 ```
 
 缺少可选的软依赖不会影响编译；缺少上表中标为“是”的文件会导致构建失败。
+
+---
+
+# libs (English)
+
+This repository does not include any third-party mod files. Before building, place the dependencies listed below into `libs/` using the **exact same file names** (`aeronautics/` is a subdirectory).
+
+| File | Required | Source |
+| --- | --- | --- |
+| `create-1.21.1-6.0.10.jar` | Yes | Create releases https://modrinth.com/mod/create |
+| `ponder-neoforge-1.0.82+mc1.21.1.jar` | Yes | Create Maven https://maven.createmod.net |
+| `flywheel-neoforge-1.21.1-1.0.6.jar` | Yes | Flywheel releases https://modrinth.com/mod/flywheel |
+| `flywheel-neoforge-api-1.21.1-1.0.6.jar` | Yes | Flywheel releases https://modrinth.com/mod/flywheel (api jar inside the distribution) |
+| `Registrate-MC1.21-1.3.0+67.jar` | Yes | Registrate https://github.com/tterrag1098/Registrate |
+| `jna-5.14.0.jar` | Yes | JNA https://github.com/java-native-access/jna |
+| `jna-platform-5.14.0.jar` | Yes | JNA https://github.com/java-native-access/jna |
+| `jei-1.21.1-neoforge-19.39.0.372.jar` | Yes (compile) | JEI https://modrinth.com/mod/jei |
+| `curios-neoforge-9.5.1+1.21.1.jar` | Yes (compile) | Curios https://modrinth.com/mod/curios |
+| `sable-neoforge-1.21.1-2.0.6.jar` | Yes | Sable https://modrinth.com/mod/sable |
+| `sable-companion-common-1.21.1-1.6.0.jar` | Yes | Extracted from the Sable jar (embedded dependency) |
+| `netmusic-1.4.0-neoforge+mc1.21.1.jar` | No (soft dependency) | Net Music author's release page |
+| `drivebywire-0.3.0.jar` | Yes (compile, soft at runtime) | Drive-By-Wire with Sable https://modrinth.com/mod/drive-by-wire-sable |
+| `create_radar-5.1.0-1.21.1.jar` | Yes (compile, soft at runtime) | Create: Radars https://modrinth.com/mod/create-radars |
+| `createbigcannons-5.11.7+mc.1.21.1.jar` | Yes (compile, soft at runtime) | Create Big Cannons https://modrinth.com/mod/create-big-cannons |
+| `ritchiesprojectilelib-2.1.2+mc.1.21.1-neoforge.jar` | Yes (runtime, CBC dependency) | Ritchie's Projectile Library https://modrinth.com/mod/rpl |
+| `sentrymechanicalarm-neoforge-1.21.1-1.4.0-alpha.42.jar` | Yes (compile, soft at runtime) | Create: Sentry Mechanical Arm is source-only; build it with `gradlew build`: https://github.com/qwer854645/Create-SentryMechanicalArm1.21.1 |
+| `tacz-neoforge-1.21.1-1.2.0.jar` | Yes (compile, soft at runtime) | TaCZ https://modrinth.com/mod/timeless-and-classics-zero (dependency of the Sentry Mechanical Arm) |
+
+The `aeronautics/` subdirectory needs the following three files, all from the Create Aeronautics release https://modrinth.com/mod/create-aeronautics (distributed as nested jars; extract them):
+
+```
+aeronautics/dev.eriksonn.aeronautics.aeronautics-neoforge-1.21.1-1.3.2.jar
+aeronautics/dev.ryanhcode.offroad.offroad-neoforge-1.21.1-1.3.2.jar
+aeronautics/dev.simulated_team.simulated.simulated-neoforge-1.21.1-1.3.2.jar
+```
+
+Missing optional soft dependencies do not affect compilation; missing any file marked "Yes" above will fail the build.

@@ -1,5 +1,31 @@
 # 更新日志
 
+## 1.1.3.2-beta
+
+> 测试版（Beta）：修复网络歌曲的传播距离、离开范围后音乐丢失、音响被拆后残留声音，并兼容 IMBlocker 中文输入。
+
+### 修复
+
+- **网络歌曲传播范围**：客户端音乐实例默认使用线性衰减，引擎把可听距离硬编码在 16 格内，积木里填 80 也只能听到约 16 格。现在关闭引擎衰减，改由客户端按积木配置的范围逐刻计算距离淡出，范围填 80 就真的能传到 80 格。
+- **离开范围后音乐丢失**：走出可听范围时不再销毁播放实例，只把音量降到 0；回到范围内音量按距离恢复，歌曲进度不会从头开始（服务端只在开播时下发一次，实例销毁后无法重新接上）。
+- **拆掉音响后仍有声音**：电脑每半秒校验一次当前歌曲的发声外设是否还在，外设被拆掉或解绑时立即下发停止指令；「播放声音」「播放网络歌曲」在指定外设不存在时也不再退回电脑本体发声。
+- **IMBlocker 兼容**：安装 IMBlocker 后界面无法输入中文。原因是输入框在可见 / 注册之前就请求焦点，且没有同步屏幕级焦点，IMBlocker 会把这类请求当作无效请求丢弃。现在所有输入框统一改为先可见、再加入控件、再聚焦，并同步 `Screen` 焦点，可正常输入中文。
+
+---
+
+## 1.1.3.2-beta (English)
+
+> Beta: fixes the network music hearing range, music being lost after leaving the range, leftover audio after the speaker is removed, and makes Chinese input work with IMBlocker.
+
+### Fixed
+
+- **Network music range**: the client music instance used linear attenuation, and the engine hard-codes the audible distance to 16 blocks, so a range of 80 was still only audible at about 16 blocks. The engine attenuation is now disabled and the client fades the volume by distance according to the range configured in the block, so a range of 80 really reaches 80 blocks.
+- **Music lost after leaving the range**: walking out of range no longer destroys the sound instance; it only mutes the volume to 0. Walking back in restores the volume by distance and the song keeps its progress (the server only sends the track once when playback starts, so a destroyed instance could never reconnect).
+- **Sound still playing after the speaker is removed**: the computer now checks every half second whether the source peripheral of the current track still exists, and sends a stop as soon as it is broken or unbound. "Play Sound" and "Play Network Song" also no longer fall back to the computer itself when the selected peripheral is gone.
+- **IMBlocker compatibility**: with IMBlocker installed, text fields could not accept Chinese. The cause was that the text fields requested focus before they were visible / registered and the screen-level focus was never synced, so IMBlocker discarded the focus request as invalid. All text fields now become visible and are added to the screen before focusing, and the `Screen` focus is kept in sync, so Chinese input works.
+
+---
+
 ## 1.1.3.1-beta
 
 > 测试版（Beta）：新增「预测炮弹落点」积木，落点直接在世界里显示；建议先在备份存档中验证。

@@ -116,7 +116,7 @@ public final class ClientHandlers {
         // 服务端只给范围内的玩家下发，这里直接播放即可
         com.mcl.cbtc.integration.netmusic.MusicPlayer.play(
                 payload.source(), payload.url(), payload.name(), payload.seconds(), payload.artists(),
-                payload.volume(), java.util.Set.of());
+                payload.volume(), payload.range(), java.util.Set.of());
         com.mcl.cbtc.integration.netmusic.MusicReporter.start();
     }
 

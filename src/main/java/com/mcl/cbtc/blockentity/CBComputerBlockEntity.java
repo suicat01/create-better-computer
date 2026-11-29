@@ -111,6 +111,8 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
     /** 当前正在播放的歌曲直链；用于避免循环里每刻重复下发同一首歌。 */
     private String musicUrl = "";
     private java.util.Set<java.util.UUID> musicListeners = java.util.Set.of();
+    /** 这首歌是从哪台发声外设放出来的（设备 id）；空串表示此电脑本机。 */
+    private String musicDevice = "";
 
     /** 本次发声的方块位置；null 表示当前没有在发声。 */
     private net.minecraft.core.BlockPos soundParticlePos;
@@ -205,6 +207,10 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         tickWirelessTransmitter();
         tickCableTransmitter();
         tickSoundParticles();
+        // 每半秒确认一次发声外设还在，避免音响被拆掉后客户端的歌继续响
+        if (serverLevel.getGameTime() % 10 == 0) {
+            tickMusicSource();
+        }
         if (serverLevel.getGameTime() % 20 == 0) {
             for (var player : serverLevel.players()) {
                 if (player.containerMenu instanceof ComputerMenu menu && menu.computer() == this
@@ -615,6 +621,10 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         if (!allowSoundSend()) {
             return;
         }
+        // 指定发声外设已经不在了就别退回电脑播放，避免"拆掉音响还在响"
+        if (!isSelfSoundDevice(device) && speakerAt(device) == null) {
+            return;
+        }
         // 目前只有"此电脑"能发声；接入音响等外设后在这里按 device 换成外设坐标
         // 发声点同样要投影到主世界，否则装在移动结构上的电脑声音会落在结构存储区里
         net.minecraft.core.BlockPos source =
@@ -801,6 +811,11 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         if (!com.mcl.cbtc.integration.netmusic.NetMusic.loaded()) {
             return false;
         }
+        // 指定的发声外设已经不在了（被拆掉 / 解绑）时不要退回电脑继续放，
+        // 否则会出现"音响被拆了歌还在响"的假象
+        if (!isSelfSoundDevice(device) && speakerAt(device) == null) {
+            return false;
+        }
         net.minecraft.core.BlockPos source = soundSourcePos(device);
         String sourceKey = MusicStateStore.sourceKey(source);
         // 换了一台发声设备：上一台就不该继续响，直接让它的听众停下
@@ -832,6 +847,8 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         musicSourceKey = sourceKey;
         musicUrl = info.url();
         musicListeners = listeners;
+        // 记住发声外设，外设被拆掉时好把歌停掉；找不到外设就当作本机发声
+        musicDevice = isSelfSoundDevice(device) || speakerAt(device) == null ? "" : device;
         markSoundPlayed(source);
         return true;
     }
@@ -851,12 +868,27 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         MusicStateStore.forgetSourceKey(musicSourceKey);
         musicSourceKey = "";
         musicUrl = "";
+        musicDevice = "";
         musicListeners = java.util.Set.of();
     }
 
+    /**
+     * 校验当前歌曲的发声外设是否还在。
+     * <p>
+     * 网络歌曲是在客户端持续播放的，光拆掉音响并不会让已经下发的歌停下，
+     * 所以这里定期确认外设还在；外设被拆掉或绑定失效就主动发停止指令。
+     */
+    private void tickMusicSource() {
+        if (musicSourceKey.isEmpty() || isSelfSoundDevice(musicDevice)) {
+            return;
+        }
+        if (speakerAt(musicDevice) == null) {
+            stopMusic();
+        }
+    }
+
     /** 从"x,y,z"声源串还原坐标；解析不出来时退回本机位置。 */
-    private net.minecraft.core.BlockPos parseSourcePos(String key) {
-        String[] parts = key.split(",");
+    private net.minecraft.core.BlockPos parseSourcePos(String key) {        String[] parts = key.split(",");
         if (parts.length != 3) {
             return worldPosition;
         }

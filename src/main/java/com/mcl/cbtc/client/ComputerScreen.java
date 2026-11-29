@@ -2154,7 +2154,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         // 输入框每帧都会被改位置/尺寸，可聚焦控件在这种变动下会丢焦点，
         // 表现为"能输入、按回车不保存"。这里在刷新之后把焦点重新锚定回输入框。
         if ((paramTarget != null || slotEditing != null) && !paramBox.isFocused() && !isSoundEditing()) {
-            paramBox.setFocused(true);
+            focusEditBox(paramBox);
         }
         for (var listener : this.children()) {
             if (listener instanceof net.minecraft.client.gui.components.Renderable r) {
@@ -3112,7 +3112,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         }
         if (nameBox != null && nameBox.isMouseOver(mx, my)) {
             commitParamEdit();
-            nameBox.setFocused(true);
+            focusEditBox(nameBox);
             return nameBox.mouseClicked(mx, my, button);
         }
         if (paramBox.visible && paramBox.isMouseOver(mx, my)) {
@@ -3716,8 +3716,10 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         if ("target".equals(n.type().params().get(index))) {
             paramBox.setValue("");
         }
-        paramBox.setFocused(true);
+        // 必须先可见再聚焦：IMBlocker 会校验焦点候选是否真的会被渲染，
+        // 不可见时发起的焦点请求会被直接丢弃，之后也不会再补发
         paramBox.visible = true;
+        focusEditBox(paramBox);
     }
 
     /** 当前是否在编辑聊天积木的发信目标。 */
@@ -4183,7 +4185,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                 itemPickerScroll = 0;
             });
             addWidget(itemSearchBox);
-            itemSearchBox.setFocused(true);
+            focusEditBox(itemSearchBox);
         }
         for (ParamHit hit : paramHits) {
             if (hit.nodeId() == n.id() && hit.index() == index) {
@@ -4198,6 +4200,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         itemPickerNode = null;
         itemPickerIndex = -1;
         if (itemSearchBox != null) {
+            if (getFocused() == itemSearchBox) {
+                setFocused(null);
+            }
             removeWidget(itemSearchBox);
             itemSearchBox = null;
         }
@@ -5343,8 +5348,26 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         slotEditPort = port;
         lastParamHit = null;
         paramBox.setValue(n.param(port));
-        paramBox.setFocused(true);
+        // 先可见再聚焦，避免 IMBlocker 把不可见状态下的焦点请求当成无效请求丢掉
         paramBox.visible = true;
+        focusEditBox(paramBox);
+    }
+
+    /**
+     * 把输入框设为屏幕焦点。
+     * <p>
+     * 本界面重写了 mouseClicked，不走原版"点击控件 → Screen.setFocused"的流程，
+     * 只调用输入框自身的 setFocused 时屏幕焦点还是空的，IMBlocker 这类输入法模组
+     * 会认为当前没有文本框在输入而不开启输入法，导致打不出中文。
+     */
+    private void focusEditBox(EditBox box) {
+        if (box == null) {
+            return;
+        }
+        if (getFocused() != box) {
+            setFocused(box);
+        }
+        box.setFocused(true);
     }
 
     private void commitParamEdit() {
@@ -5360,6 +5383,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         }
         paramBox.visible = false;
         paramBox.setFocused(false);
+        if (getFocused() == paramBox) {
+            setFocused(null);
+        }
     }
 
     /**
