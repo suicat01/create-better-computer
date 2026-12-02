@@ -82,6 +82,8 @@ public final class ProgramVM {
     /** 点动积木最近一次真正被执行的刻，用来判断"还按着"还是"已经松开"。 */
     private final Map<Integer, Long> jogRunTicks = new HashMap<>();
     private final List<Flow> flows = new ArrayList<>();
+    /** 「保持等待直到」积木 id → 正在该积木上等待的执行流，保证同一块只有一个等待实例。 */
+    private final Map<Integer, Flow> waitUntilOwners = new HashMap<>();
     private final List<Inbox> inbox = new ArrayList<>();
     private final List<WirelessSignal> wirelessInbox = new ArrayList<>();
     /** 无线红石模块当前的持续信号强度，条件积木读取它判断"此刻是否有信号"。 */
@@ -139,6 +141,7 @@ public final class ProgramVM {
     /** 复位：清空执行流、变量与广播接收状态。 */
     public void reset() {
         flows.clear();
+        waitUntilOwners.clear();
         inbox.clear();
         wirelessInbox.clear();
         variables.clear();
@@ -749,9 +752,18 @@ public final class ProgramVM {
                 return "else";
             }
             case "wait_until" -> {
+                Flow owner = waitUntilOwners.get(node.id());
+                // 同一块「保持等待直到」只允许一条执行流挂起：等待期间上游再次触发时，
+                // 新来的执行流直接结束，避免条件成立那一刻同 tick 连放多次下游
+                if (owner != null && owner != flow) {
+                    flow.done = true;
+                    return null;
+                }
                 if (eval(node, "cond", EVAL_DEPTH).asBool()) {
+                    waitUntilOwners.remove(node.id());
                     return "exec";
                 }
+                waitUntilOwners.put(node.id(), flow);
                 flow.waitTicks = 1; // 每个 tick 重新检查一次条件
                 flow.waitsForCondition = true;
                 return null;

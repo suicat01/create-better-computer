@@ -1,5 +1,37 @@
 # 更新日志
 
+## 1.1.3.3-beta
+
+> 测试版（Beta）：新增编程界面一键整理与 Esc 保存确认，估读积木可选择取整方式，智能转速控制器支持竖直摆放。
+
+### 新增
+
+- **一键整理**：编程界面顶栏（帮助按钮左侧）新增「整理」按钮，一键把当前所有积木按当前视野从上到下、从左到右重新堆放；单列超过视野高度时自动换到下一列，嵌套积木与连线保持不变。
+- **Esc 保存确认**：在编程界面按 Esc 不再直接关闭并丢弃修改，而是弹出确认框，可选「不保存并退出」「保存并退出」「不退出」；参数、名称等编辑状态下第一次按 Esc 仍先取消编辑。
+
+### 改进
+
+- **估读积木**：由固定四舍五入改为可选「四舍五入 / 向上取整 / 向下取整」，默认仍为四舍五入，旧存档自动兼容；负数按数学取整（向上取整 = 向正无穷，向下取整 = 向负无穷）。
+- **智能转速控制器**：支持竖直（Y 轴）摆放，对着顶面或底面放置即可竖装；传动轴、碰撞箱与拉条显示面都会随轴向自动适配。
+
+---
+
+## 1.1.3.3-beta (English)
+
+> Beta: adds one-click tidy and an Esc save prompt to the programming screen, a selectable rounding mode for the Round block, and vertical placement for the Smart Speed Controller.
+
+### Added
+
+- **One-click tidy**: a new "Tidy" button in the programming screen's top bar (left of the help button) re-stacks all blocks from the top-left of the current view, top to bottom and left to right. When a column gets taller than the view it wraps to the next column, and nested blocks and wires stay intact.
+- **Esc save prompt**: pressing Esc in the programming screen no longer closes it and discards changes. A prompt now appears with Exit Without Saving / Save and Exit / Cancel. While editing a parameter or the computer name, the first Esc still cancels that edit.
+
+### Improved
+
+- **Round block**: the fixed round-half-up behaviour is now selectable: round to nearest / round up / round down. Nearest stays the default and old saves remain compatible. Negative numbers follow mathematical rounding (up = toward positive infinity, down = toward negative infinity).
+- **Smart Speed Controller**: can now be placed vertically (Y axis) by placing it against the top or bottom face. The shaft, collision shape and slider faces all adapt to the axis automatically.
+
+---
+
 ## 1.1.3.2-beta
 
 > 测试版（Beta）：修复网络歌曲的传播距离、离开范围后音乐丢失、音响被拆后残留声音，并兼容 IMBlocker 中文输入。
