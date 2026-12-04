@@ -121,6 +121,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     private EditBox nameBox;
     private static final int NAME_W = 150;
 
+    // ESC 保存确认弹窗：不保存并退出 / 保存并退出 / 不退出
+    private boolean escPromptOpen;
+
     // 显示区相机：屏幕坐标 = (世界坐标 - pan) * zoom
     private double zoom = 1.0;
     private double panX;
@@ -196,6 +199,8 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     private final Map<Integer, int[]> worldRects = new LinkedHashMap<>(); // nodeId -> 世界坐标 x,y,w,h
     private final Map<Integer, int[]> rects = new LinkedHashMap<>(); // nodeId -> 屏幕坐标 x,y,w,h（命中检测用）
     private final List<SlotHit> slotHits = new ArrayList<>();
+    /** 已经嵌了积木的槽位：拖动表达式时也允许直接放上去替换，不参与点击编辑。 */
+    private final List<SlotHit> replaceSlotHits = new ArrayList<>();
     private final List<ParamHit> paramHits = new ArrayList<>();
     private final List<CavityHit> cavityHits = new ArrayList<>();
     private final List<BranchHit> branchButtons = new ArrayList<>();
@@ -434,6 +439,101 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         PacketDistributor.sendToServer(new ProgramSavePayload(cbtcMenu.computer().getBlockPos(), program,
                 computerName));
         onClose();
+    }
+
+    private static final int ESC_PROMPT_W = 220;
+    private static final int ESC_PROMPT_H = 112;
+    private static final int ESC_BTN_W = 170;
+    private static final int ESC_BTN_H = 20;
+
+    /** 三个按钮的屏幕矩形：不保存并退出 / 保存并退出 / 不退出。 */
+    private int[][] escPromptRects() {
+        int x = (width - ESC_BTN_W) / 2;
+        int y = (height - ESC_PROMPT_H) / 2 + 34;
+        return new int[][]{
+                {x, y, ESC_BTN_W, ESC_BTN_H},
+                {x, y + 24, ESC_BTN_W, ESC_BTN_H},
+                {x, y + 48, ESC_BTN_W, ESC_BTN_H}};
+    }
+
+    private void renderEscPrompt(GuiGraphics g, int mouseX, int mouseY) {
+        if (!escPromptOpen) {
+            return;
+        }
+        g.fill(0, 0, width, height, 0xA0000000);
+        int px0 = (width - ESC_PROMPT_W) / 2;
+        int py0 = (height - ESC_PROMPT_H) / 2;
+        g.fill(px0 - 1, py0 - 1, px0 + ESC_PROMPT_W + 1, py0 + ESC_PROMPT_H + 1, BRASS_LIGHT);
+        g.fill(px0, py0, px0 + ESC_PROMPT_W, py0 + ESC_PROMPT_H, BRASS_DARK);
+        g.drawCenteredString(font, tr("cbtc.gui.esc_prompt_title"), width / 2, py0 + 12, TEXT);
+        String[] labels = {tr("cbtc.gui.esc_discard"), tr("cbtc.gui.esc_save"),
+                tr("cbtc.gui.esc_cancel")};
+        int[][] rects = escPromptRects();
+        for (int i = 0; i < rects.length; i++) {
+            int[] r = rects[i];
+            boolean hover = mouseX >= r[0] && mouseX < r[0] + r[2]
+                    && mouseY >= r[1] && mouseY < r[1] + r[3];
+            g.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], hover ? BRASS_LIGHT : BRASS);
+            g.fill(r[0] + 1, r[1] + 1, r[0] + r[2] - 1, r[1] + r[3] - 1,
+                    hover ? BRASS : BRASS_DARK);
+            g.drawCenteredString(font, labels[i], r[0] + r[2] / 2, r[1] + 6, TEXT);
+        }
+    }
+
+    /** 一键整理：把所有根积木按当前视野从上到下、从左到右重新排放。 */
+    private void tidyBlocks() {
+        List<Node> roots = new ArrayList<>();
+        for (Node n : program.nodes()) {
+            if (n.type() != null && isRoot(n)) {
+                roots.add(n);
+            }
+        }
+        if (roots.isEmpty()) {
+            return;
+        }
+        roots.sort((a, b) -> {
+            int byY = Float.compare(a.y(), b.y());
+            return byY != 0 ? byY : Float.compare(a.x(), b.x());
+        });
+        double gapX = 40 / zoom;
+        double gapY = 28 / zoom;
+        double startX = toWorldX(canvasX()) + 24 / zoom;
+        double startY = toWorldY(canvasY()) + 24 / zoom;
+        double maxY = startY + Math.max(120 / zoom, canvasH() / zoom - 48 / zoom);
+        double colX = startX;
+        double colY = startY;
+        double colWidth = 0;
+        for (Node root : roots) {
+            double w = Math.max(chainWidth(root, 0), 88);
+            double h = chainHeight(root, 0);
+            if (colWidth > 0 && colY + h > maxY) {
+                colX += colWidth + gapX;
+                colY = startY;
+                colWidth = 0;
+            }
+            root.moveTo((float) Math.round(colX), (float) Math.round(colY));
+            colY += h + gapY;
+            colWidth = Math.max(colWidth, w);
+        }
+    }
+
+    private boolean clickEscPrompt(double mx, double my, int button) {
+        if (button == 0) {
+            int[][] rects = escPromptRects();
+            for (int i = 0; i < rects.length; i++) {
+                int[] r = rects[i];
+                if (mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + r[3]) {
+                    escPromptOpen = false;
+                    if (i == 0) {
+                        onClose();
+                    } else if (i == 1) {
+                        saveAndClose();
+                    }
+                    return true;
+                }
+            }
+        }
+        return true;
     }
 
     // ---------------------------------------------------------------- 形状分类
@@ -726,11 +826,13 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             return;
         }
         if (isCableType(type)) {
-            // 发送线缆信号 序列号 [serial] 强度 [strength]
+            // 发送线缆信号 序列号 [serial] 强度 [strength] 持续时间 [duration]
             cursor = addText(layout.headerItems, cursor, Component.translatable("cbtc.param.serial").getString());
             cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("serial"));
             cursor = addText(layout.headerItems, cursor, Component.translatable("cbtc.param.strength").getString());
-            addSlot(n, layout.headerItems, cursor, "strength", depth + 1);
+            cursor = addSlot(n, layout.headerItems, cursor, "strength", depth + 1);
+            cursor = addText(layout.headerItems, cursor, Component.translatable("cbtc.param.duration").getString());
+            addSlot(n, layout.headerItems, cursor, "duration", depth + 1);
             finishHeader(n, layout, depth);
             return;
         }
@@ -766,9 +868,11 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                 cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("op"));
                 addSlot(n, layout.headerItems, cursor, "strength", depth + 1);
             } else if ("redstone_send".equals(type.id())) {
-                // 执行时亮起、松开即熄灭，只留强度
+                // 写入强度并保持一段时间；强度 0 表示关闭频道
                 cursor = addText(layout.headerItems, cursor, Component.translatable("cbtc.param.strength").getString());
-                addSlot(n, layout.headerItems, cursor, "strength", depth + 1);
+                cursor = addSlot(n, layout.headerItems, cursor, "strength", depth + 1);
+                cursor = addText(layout.headerItems, cursor, Component.translatable("cbtc.param.duration").getString());
+                addSlot(n, layout.headerItems, cursor, "duration", depth + 1);
             }
             finishHeader(n, layout, depth);
             return;
@@ -988,12 +1092,14 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             return;
         }
         if ("math_round".equals(type.id())) {
-            // 估读 [数值] 到小数点后第 [位数] 位
+            // 估读 [数值] 到小数点后第 [位数] 位，[方式]
             cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.blk_round_head"));
             cursor = addSlot(n, layout.headerItems, cursor, "value", depth + 1);
             cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.blk_round_mid"));
             cursor = addSlot(n, layout.headerItems, cursor, "digits", depth + 1);
-            addText(layout.headerItems, cursor, tr("cbtc.gui.blk_round_tail"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.blk_round_tail"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.blk_round_mode"));
+            addParam(n, layout.headerItems, cursor, type.paramIndex("mode"));
             finishHeader(n, layout, depth);
             return;
         }
@@ -1066,6 +1172,14 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         if ("sight_crosshair".equals(type.id())) {
             // [瞄准组件] 的准星处
             addParam(n, layout.headerItems, cursor, type.paramIndex("sight"));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("sentry_impact_target".equals(type.id())) {
+            // 瞄准 [火控单位] 的落点
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.impact_target_head"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("sentry"));
+            addText(layout.headerItems, cursor, tr("cbtc.gui.impact_target_tail"));
             finishHeader(n, layout, depth);
             return;
         }
@@ -1758,6 +1872,11 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                 if (seen.add(item.child.id())) {
                     placeNode(item.child, x, y, seen);
                 }
+                if (item.kind.equals("slot")) {
+                    // 记录为"可替换槽位"：拖动别的表达式过来时能直接换掉里面的积木
+                    replaceSlotHits.add(new SlotHit(n.id(), item.key, slotKindOf(n, item.key),
+                            px(x), py(y), px(x + item.width) - px(x), py(y + item.height) - py(y), x, y));
+                }
             } else if (item.kind.equals("slot")) {
                 slotHits.add(new SlotHit(n.id(), item.key, slotKindOf(n, item.key), px(x), py(y),
                         px(x + item.width) - px(x), py(y + item.height) - py(y), x, y));
@@ -1773,6 +1892,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         rects.clear();
         worldRects.clear();
         slotHits.clear();
+        replaceSlotHits.clear();
         paramHits.clear();
         cavityHits.clear();
         branchButtons.clear();
@@ -1900,6 +2020,14 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                 || "device_gearbox".equals(t.params().get(index))) {
             return deviceNameOf(stored);
         }
+        // 估读的方式存英文键，界面上显示当前语言
+        if ("mode".equals(t.params().get(index)) && "math_round".equals(n.typeId())) {
+            return switch (stored) {
+                case "up" -> tr("cbtc.gui.round_mode_up");
+                case "down" -> tr("cbtc.gui.round_mode_down");
+                default -> tr("cbtc.gui.round_mode_round");
+            };
+        }
         // 齿轮箱模式存英文键，界面上显示中文
         if ("mode".equals(t.params().get(index)) && "gearbox_control".equals(n.typeId())) {
             return switch (gearboxModeKey(stored)) {
@@ -1970,6 +2098,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     private int paramWidth(Node n, int index) {
         NodeType t = n.type();
         int pad = t != null && (index == operatorIndex(n) || isItemParam(n, index)
+                || ("math_round".equals(n.typeId()) && "mode".equals(t.params().get(index)))
                 || (isWirelessRedstoneType(t) || isCableType(t)) && ("color".equals(t.params().get(index))
                 || "mode".equals(t.params().get(index)))) ? 18 : 10;
         return Math.max(26, font.width(displayParam(n, index)) + pad);
@@ -2012,6 +2141,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             return "seconds".equals(portKey);
         }
         if ("chat_listen".equals(typeId)) {
+            return "duration".equals(portKey);
+        }
+        if ("redstone_send".equals(typeId) || "cable_send".equals(typeId)) {
             return "duration".equals(portKey);
         }
         return false;
@@ -2101,7 +2233,13 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
 
         drawTopBar(g, mouseX, mouseY);
         drawStatusBar(g, mouseX, mouseY);
+        // 先把画布上的积木文字/图标提交，再把运算符菜单抬到独立层
+        g.flush();
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 350);
         renderOpMenu(g, mouseX, mouseY);
+        g.flush();
+        g.pose().popPose();
 
         // 参数输入框跟随胶囊 / 槽位位置
         if (slotEditing != null) {
@@ -2157,17 +2295,40 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             focusEditBox(paramBox);
         }
         for (var listener : this.children()) {
-            if (listener instanceof net.minecraft.client.gui.components.Renderable r) {
+            // 频道搜索框属于物品选择弹层，要跟着弹层一起画，不能在这里提前画
+            if (listener != itemSearchBox
+                    && listener instanceof net.minecraft.client.gui.components.Renderable r) {
                 r.render(g, mouseX, mouseY, partialTick);
             }
         }
+        // 先提交画布层，再把所有弹层整体抬高到更高的 z 层。
+        // 只靠绘制顺序时，积木层的文字/物品图标仍可能被排到弹层背景之后；
+        // 抬高 z 后，即使下层内容晚一些提交，也会被弹层挡在下面。
+        g.flush();
+
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 400);
         // 音效候选必须画在输入框之后，否则会被输入框盖住
         renderSoundSuggestions(g, mouseX, mouseY);
         renderChatTargetSuggestions(g, mouseX, mouseY);
         renderItemPicker(g, mouseX, mouseY);
         renderDeviceMenu(g, mouseX, mouseY);
+        g.flush();
+        g.pose().popPose();
+
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 450);
         // 表盘画在下拉菜单之上，避免被积木遮挡
         renderAngleDial(g, mouseX, mouseY);
+        g.flush();
+        g.pose().popPose();
+
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 500);
+        // 保存确认弹窗最顶层
+        renderEscPrompt(g, mouseX, mouseY);
+        g.flush();
+        g.pose().popPose();
     }
 
     /**
@@ -2207,9 +2368,18 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         }
     }
 
-    /** 顶栏问号按钮的位置与尺寸。 */
-    static int helpButtonX(net.minecraft.client.gui.Font font) {
+    /** 顶栏一键整理按钮的位置与尺寸。 */
+    static int tidyButtonX(net.minecraft.client.gui.Font font) {
         return 8 + font.width(Component.translatable("block.cbtc.computer").getString()) + 4;
+    }
+
+    static int tidyButtonW(net.minecraft.client.gui.Font font) {
+        return font.width(tr("cbtc.gui.tidy")) + 8;
+    }
+
+    /** 顶栏问号按钮的位置与尺寸（一键整理按钮右侧）。 */
+    static int helpButtonX(net.minecraft.client.gui.Font font) {
+        return tidyButtonX(font) + tidyButtonW(font) + 4;
     }
 
     static final int HELP_BUTTON_Y = 5;
@@ -2221,6 +2391,18 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         g.fill(0, 0, width, 2, BRASS);
 
         g.drawString(font, Component.translatable("block.cbtc.computer").getString(), 8, 8, TEXT, false);
+
+        int tidyX = tidyButtonX(font);
+        int tidyW = tidyButtonW(font);
+        boolean tidyHover = mouseX >= tidyX && mouseX < tidyX + tidyW
+                && mouseY >= HELP_BUTTON_Y && mouseY < HELP_BUTTON_Y + HELP_BUTTON_SIZE;
+        BlockShapes.squareOutline(g, tidyX, HELP_BUTTON_Y, tidyW, HELP_BUTTON_SIZE,
+                tidyHover ? BRASS_LIGHT : BRASS);
+        g.fill(tidyX + 1, HELP_BUTTON_Y + 1, tidyX + tidyW - 1,
+                HELP_BUTTON_Y + HELP_BUTTON_SIZE - 1, tidyHover ? 0x40F0C86A : 0x20F0C86A);
+        String tidyLabel = tr("cbtc.gui.tidy");
+        g.drawString(font, tidyLabel, tidyX + (tidyW - font.width(tidyLabel)) / 2,
+                HELP_BUTTON_Y + 3, tidyHover ? BRASS_LIGHT : TEXT, false);
 
         int helpX = helpButtonX(font);
         int helpY = HELP_BUTTON_Y;
@@ -2298,7 +2480,8 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                 || "sentry_aim".equals(type.id()) || "sentry_fire".equals(type.id())
                 || "sentry_reload".equals(type.id())
                 || "sentry_ammo".equals(type.id()) || "sentry_magazine".equals(type.id())
-                || "sight_crosshair".equals(type.id()) || "aim_offset".equals(type.id())
+                || "sight_crosshair".equals(type.id())
+                || "sentry_impact_target".equals(type.id()) || "aim_offset".equals(type.id())
                 || "sight_lock_clear_all".equals(type.id()) || "sight_lock_clear_last".equals(type.id())
                 || "fire_control_kill_all".equals(type.id()) || "sight_angle".equals(type.id())
                 || "predict_impact".equals(type.id())
@@ -2364,11 +2547,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         for (NodeCategory cat : NodeCategory.values()) {
             List<NodeType> types = new ArrayList<>();
             for (NodeType t : NodeTypes.all()) {
-                // 两块红石开关各自依赖对应的模块卡
+                // 旧的独立开关积木已并入对应的「发送」积木，只保留给旧存档，不再出现在积木栏
                 boolean switchUsable = switch (t.id()) {
-                    case "wireless_switch" -> wirelessRedstoneModuleInstalled;
-                    case "cable_switch" -> cableModuleInstalled
-                            && com.mcl.cbtc.compat.cable.CableCompat.loaded();
+                    case "wireless_switch", "cable_switch" -> false;
                     default -> true;
                 };
                 if (t.category() == cat && switchUsable
@@ -2578,7 +2759,8 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         BlockShapes.pill(g, left, top, width, height, INPUT_FILL, BLOCK_OUTLINE);
         boolean operator = item.index == operatorIndex(n)
                 || "wireless_display".equals(n.typeId())
-                || ("info_receive".equals(n.typeId()) && "device".equals(item.key));
+                || ("info_receive".equals(n.typeId()) && "device".equals(item.key))
+                || ("math_round".equals(n.typeId()) && "mode".equals(item.key));
         if (isItemParam(n, item.index)) {
             g.renderFakeItem(itemStack(n.param(item.index)), left + 2, top + (height - 16) / 2);
             String itemName = itemStack(n.param(item.index)).getHoverName().getString();
@@ -2998,6 +3180,22 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                     return new Snap(3, program.node(s.nodeId).orElse(null), s.port, s.x, s.y, s.w, s.h);
                 }
             }
+            // 槽位里已经有积木时也允许直接覆盖替换（例如把「书写计时」换成 ∞）
+            for (SlotHit s : replaceSlotHits) {
+                if (!s.kind.accepts(out) || exclude.contains(s.nodeId)
+                        || mx < s.x - 3 || mx >= s.x + s.w + 3 || my < s.y - 3 || my >= s.y + s.h + 3) {
+                    continue;
+                }
+                Node parent = program.node(s.nodeId).orElse(null);
+                if (parent == null) {
+                    continue;
+                }
+                Node current = slotChild(parent, s.port);
+                if (current != null && exclude.contains(current.id())) {
+                    continue; // 拖的就是槽里这块，不替换自己
+                }
+                return new Snap(3, parent, s.port, s.x, s.y, s.w, s.h);
+            }
             return null;
         }
         if (!hasFlowInput(type)) {
@@ -3090,6 +3288,10 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        // 保存确认弹窗是模态的：所有点击先交给它
+        if (escPromptOpen) {
+            return clickEscPrompt(mx, my, button);
+        }
         // 按键拾取：这次按下的鼠标键直接绑定为对应按键（0=左键，1=右键，3/4=侧键）
         if (keyCaptureNode != null && (button == 0 || button == 1 || button == 3 || button == 4)) {
             Node target = keyCaptureNode;
@@ -3143,6 +3345,16 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         int bx = width - bw - 8;
         if (button == 0 && mx >= bx && mx < bx + bw && my >= 3 && my < 21) {
             saveAndClose();
+            return true;
+        }
+
+        // 一键整理：把所有积木按当前视野重新堆放
+        int tidyX = tidyButtonX(font);
+        int tidyW = tidyButtonW(font);
+        if (button == 0 && mx >= tidyX && mx < tidyX + tidyW
+                && my >= HELP_BUTTON_Y && my < HELP_BUTTON_Y + HELP_BUTTON_SIZE) {
+            commitParamEdit();
+            tidyBlocks();
             return true;
         }
 
@@ -3353,6 +3565,13 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        // 保存确认弹窗打开时只接受 Esc 关闭（视为"不退出"），其它按键一律吃掉
+        if (escPromptOpen) {
+            if (keyCode == 256) {
+                escPromptOpen = false;
+            }
+            return true;
+        }
         // 频道选择器的搜索框：先吃掉键盘输入，否则会被画布快捷键和拖拽逻辑抢走
         if (itemSearchBox != null && itemSearchBox.isFocused()) {
             if (keyCode == 256) { // Esc：关掉选择器
@@ -3459,6 +3678,11 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             if (pasteClipboard()) {
                 return true;
             }
+        }
+        // Esc：先弹出保存确认，而不是直接关闭界面丢弃未保存的修改
+        if (keyCode == 256) {
+            escPromptOpen = true;
+            return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
@@ -3992,6 +4216,10 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         if ("nav_line_direction".equals(typeId) && "bearing".equals(key)) {
             return compassChoices();
         }
+        if ("math_round".equals(typeId) && "mode".equals(key)) {
+            return new String[]{tr("cbtc.gui.round_mode_round"), tr("cbtc.gui.round_mode_up"),
+                    tr("cbtc.gui.round_mode_down")};
+        }
         if (!"op".equals(key)) {
             return null;
         }
@@ -4145,6 +4373,15 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         if (display.equals(tr("cbtc.gui.unit_game_day"))) {
             return "game_day";
         }
+        if (display.equals(tr("cbtc.gui.round_mode_round"))) {
+            return "round";
+        }
+        if (display.equals(tr("cbtc.gui.round_mode_up"))) {
+            return "up";
+        }
+        if (display.equals(tr("cbtc.gui.round_mode_down"))) {
+            return "down";
+        }
         return display;
     }
 
@@ -4289,6 +4526,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         g.drawString(font, Component.translatable(itemSearchBox == null
                 ? "cbtc.gui.warehouse_items" : "cbtc.gui.channel_select"), itemPickerX + 7,
                 itemPickerY + 6, TEXT, false);
+        if (itemSearchBox != null) {
+            itemSearchBox.render(g, mouseX, mouseY, 0);
+        }
         if (filteredPickerItems.isEmpty()) {
             g.drawString(font, Component.translatable("cbtc.gui.warehouse_empty"), itemPickerX + 7,
                     itemPickerY + 25 + searchHeight, TEXT_DIM, false);

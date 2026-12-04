@@ -538,9 +538,9 @@ public final class ProgramVM {
 
     // ---------------------------------------------------------------- 无线红石
 
-    public void receiveWirelessRedstone(int strength) {
+    public void receiveWirelessRedstone(String channelKey, int strength) {
         if (wirelessInbox.size() < 256) {
-            wirelessInbox.add(new WirelessSignal(strength));
+            wirelessInbox.add(new WirelessSignal(channelKey, strength));
         }
     }
 
@@ -570,18 +570,26 @@ public final class ProgramVM {
         List<WirelessSignal> batch = new ArrayList<>(wirelessInbox);
         wirelessInbox.clear();
         for (WirelessSignal signal : batch) {
+            String signalChannel = signal.channelKey();
             int strength = signal.strength();
             // 「当接收到频道信号」没有强度条件，只算"有信号"的那次；
             // 熄灭（0）不触发，否则开、关会各触发一次。
             // 带强度条件的积木照常交给它自己的条件判断（例如「强度 <= 0」可以检测断开）。
             if (strength > 0) {
                 for (Node node : program.nodesOfType("redstone_receive")) {
+                    // 只触发频道匹配的接收积木，避免一个频道来信号时全部积木一起执行
+                    if (!signalChannel.equals(channelKey(node.param("channel"), node.param("channel2")))) {
+                        continue;
+                    }
                     Flow flow = new Flow();
                     flow.enter(program, node.id(), "exec");
                     flows.add(flow);
                 }
             }
             for (Node node : program.nodesOfType("redstone_receive_compare")) {
+                if (!signalChannel.equals(channelKey(node.param("channel"), node.param("channel2")))) {
+                    continue;
+                }
                 if (!compare(node.param("op"), strength, numberOrParam(node, "strength")).asBool()) {
                     continue;
                 }
@@ -592,7 +600,7 @@ public final class ProgramVM {
         }
     }
 
-    private record WirelessSignal(int strength) {
+    private record WirelessSignal(String channelKey, int strength) {
     }
 
     /**
@@ -1086,13 +1094,14 @@ public final class ProgramVM {
                 return "exec";
             }
             case "redstone_send" -> {
+                // 持续时间按刻计：空框或接 0 都按最短 1 刻处理
                 host.sendWirelessRedstone(node.param("channel"), node.param("channel2"),
-                        strengthOf(node, "strength", 15));
+                        strengthOf(node, "strength", 15), durationTicks(node, "duration"));
                 return "exec";
             }
             case "cable_send" -> {
                 host.sendCableSignal((int) Math.max(1, Math.min(64, numberOrParam(node, "serial"))),
-                        strengthOf(node, "strength", 15));
+                        strengthOf(node, "strength", 15), durationTicks(node, "duration"));
                 return "exec";
             }
             case "wireless_switch" -> {
@@ -1210,6 +1219,7 @@ public final class ProgramVM {
         }
         return switch (type.id()) {
             case "const_number" -> com.mcl.cbtc.core.Amounts.num(source.param("value"));
+            case "const_infinity" -> Value.of(Double.POSITIVE_INFINITY);
             case "const_text" -> Value.of(source.param("value"));
             case "text_join" -> Value.of(joinText(source, depth));
             case "warehouse_free_space" -> Value.of(host.warehouseFreeSpace());
@@ -1234,15 +1244,29 @@ public final class ProgramVM {
             case "logic" -> logic(source.param("op"),
                     eval(source, "a", depth).asBool(),
                     eval(source, "b", depth).asBool());
-            // 估读：按四舍五入保留到指定小数位
+            // 估读：按所选方式保留到指定小数位（默认四舍五入，可改为向上 / 向下取整）
             case "math_round" -> {
+                double input = numberOrParam(source, "value");
+                if (Double.isInfinite(input)) {
+                    yield Value.of(Double.POSITIVE_INFINITY);
+                }
                 double digits = Math.max(0, Math.min(10, numberOrParam(source, "digits")));
                 double scale = Math.pow(10, digits);
-                yield Value.of(Math.round(numberOrParam(source, "value") * scale) / scale);
+                double scaled = input * scale;
+                double result = switch (source.param("mode")) {
+                    case "up" -> Math.ceil(scaled);
+                    case "down" -> Math.floor(scaled);
+                    default -> Math.round(scaled);
+                };
+                yield Value.of(result / scale);
             }
             // 单目数学积木的"数值"既可填也可嵌：没接线时读槽位里填的数字
             case "math_abs" -> Value.of(Math.abs(numberOrParam(source, "value")));
-            case "math_negate" -> Value.of(-numberOrParam(source, "value"));
+            // 取负也保持无限大的正方向，避免出现 -∞
+            case "math_negate" -> {
+                double input = numberOrParam(source, "value");
+                yield Value.of(Double.isInfinite(input) ? Double.POSITIVE_INFINITY : -input);
+            }
             case "math_scientific" -> Value.of(scientificNotation(numberOrParam(source, "value")));
             // 次方根：开方数 与 次数 都能填或嵌
             case "math_root" -> Value.of(nthRoot(numberOrParam(source, "value"),
@@ -1337,6 +1361,8 @@ public final class ProgramVM {
             case "sentry_magazine" -> Value.of(host.sentryMagazineAmmo(source.param("sentry")));
             // 瞄准目标：三种积木都只产出"要指哪"，真正的瞄准点在服务端换算
             case "sight_crosshair" -> Value.Target.crosshair(source.param("sight").trim());
+            // 瞄准指定火控单位当前炮弹的落点；真正的落点由服务端模拟，参数空着时瞄准时直接忽略
+            case "sentry_impact_target" -> Value.Target.impact(source.param("sentry").trim());
             case "aim_angles" -> Value.Target.angles(
                     wrapAngle(numberOrParam(source, "h")),
                     clampPitch(numberOrParam(source, "v")),
@@ -1691,6 +1717,18 @@ public final class ProgramVM {
      * 旧存档里这个参数可能是 {@code blink} 之类的模式名（其它版本的红石发信积木），
      * 直接按数字解析会变成 0，表现为"发了但没强度"，所以非数字一律按默认强度处理。
      */
+    /**
+     * 发信持续时间：至少 1 刻，最多 72000 刻（1 游戏小时）。
+     * 嵌入 ∞ 时返回 {@link MachineHost#INFINITE_DURATION}，表示永久保持。
+     */
+    private int durationTicks(Node node, String port) {
+        double ticks = tickOrParam(node, port);
+        if (Double.isInfinite(ticks)) {
+            return MachineHost.INFINITE_DURATION;
+        }
+        return (int) Math.round(Math.max(1, Math.min(72000, ticks)));
+    }
+
     private int strengthOf(Node node, String port, int fallback) {
         if (program.wiresTo(node.id(), port).isEmpty()) {
             String text = node.param(port).trim();
@@ -1790,6 +1828,10 @@ public final class ProgramVM {
         Value result = safeMath(op, a.asNumber(), b.asNumber());
         if (result == Value.ZERO) {
             return result;
+        }
+        // 无限大不保留单位，统一显示为 ∞
+        if (Double.isInfinite(result.asNumber())) {
+            return Value.of(Double.POSITIVE_INFINITY);
         }
         return new Value.Num(result.asNumber(), false, resultUnit(op, a.unit(), b.unit()));
     }
@@ -1898,8 +1940,15 @@ public final class ProgramVM {
         sb.append(part);
     }
 
-    /** 四则运算；结果为 NaN 或无穷时按 0 处理，避免 NaN 顺着积木一路传下去。 */
+    /**
+     * 四则运算；结果为 NaN 时按 0 处理，避免 NaN 顺着积木一路传下去。
+     * <p>
+     * 只要任一边是无限大，结果就保持无限大（∞ ± 数字、∞ × 0、∞ - ∞ 都算 ∞）。
+     */
     private static Value safeMath(String op, double a, double b) {
+        if (Double.isInfinite(a) || Double.isInfinite(b)) {
+            return Value.of(Double.POSITIVE_INFINITY);
+        }
         Value result = math(op, a, b);
         double number = result.asNumber();
         return Double.isNaN(number) || Double.isInfinite(number) ? Value.ZERO : result;
@@ -1959,7 +2008,10 @@ public final class ProgramVM {
      * 例：12345 → 1.2345 * 10^4；0.0012 → 1.2 * 10^-3；0 → 0 * 10^0。
      */
     private static String scientificNotation(double value) {
-        if (value == 0 || Double.isNaN(value) || Double.isInfinite(value)) {
+        if (Double.isInfinite(value)) {
+            return value < 0 ? "-∞" : "∞";
+        }
+        if (value == 0 || Double.isNaN(value)) {
             return "0 * 10^0";
         }
         boolean negative = value < 0;
@@ -1984,6 +2036,10 @@ public final class ProgramVM {
      * 次数为 0、结果不是有限数时输出 0；负数只有奇次根有实数解，偶次根也输出 0。
      */
     private static double nthRoot(double value, double degree) {
+        // 任一边是无限大时结果保持无限大
+        if (Double.isInfinite(value) || Double.isInfinite(degree)) {
+            return Double.POSITIVE_INFINITY;
+        }
         if (degree == 0 || Double.isNaN(value) || Double.isNaN(degree)) {
             return 0;
         }

@@ -1,5 +1,51 @@
 # 更新日志
 
+## 1.1.3.4-beta
+
+> 测试版（Beta）：新增「瞄准火控单位的落点」瞄准子积木，落点预测可正确附着物理结构；发信积木合并持续时间，并修复多频道串扰、多组开关互顶与信号无法被覆盖；编程界面叠加层层级修正。
+
+### 新增
+
+- **瞄准火控单位的落点**：新增瞄准目标子积木，让一门火炮直接瞄准另一门火炮当前炮弹的预测落点。服务端用与落点预测相同的弹道模型反解炮管方向，两门炮使用相同炮弹与装药时落点一致；只对 CBC 智能炮座 / 智能固定炮座有效，两门炮需在同一维度。
+- **发信持续时间**：「发送频道信号」「发送线缆信号」新增「持续时间」参数，信号在指定刻数后自动归零；不填或填 0 按 1 刻处理，嵌入 ∞ 则永久保持。信号写入后即使电脑关机也会继续计时保持，直到到期或被覆盖。
+
+### 改进
+
+- **发信积木合并**：原「无线红石开关 / 线缆开关」并入「发送频道信号 / 发送线缆信号」，统一按「强度 + 持续时间」写入并保持；同一频道以最后一台电脑的写入为准，其他电脑的保持会自动让出。旧存档中的开关积木仍可正常执行（按永久保持迁移），但不再出现在积木栏。
+- **编程界面叠加层**：操作菜单、频道 / 物品选择器、拨盘与 Esc 保存确认框改为独立层级绘制，修复底部积木文字、频道块渲染穿透到上层的问题。
+
+### 修复
+
+- **多频道事件互相串扰**：旧版把所有频道收到的信号合成一个「最强值」再投递事件，多个频道同时有信号时只按最强值触发，较弱频道的变化会被吞掉；现在按频道分别记录强度，只向真正变化的频道投递，「当收到频道信号」可以各自独立触发。
+- **多组无线开关互相顶掉**：旧版一台电脑只保存一组无线开关状态，设置第二组会覆盖第一组；现在按频道分别保持，多组开关 / 发信可以同时生效。
+- **别的电脑覆盖不了信号**：旧版开关只写本机状态，同频道的另一台电脑写入后仍会被旧电脑每刻压回去；现在同一频道以最后一次写入为准，其他电脑的保持会自动让出，写入强度 0 也能真正关掉。
+- **预测落点无法贴合物理结构**：弹道模拟之前只做世界坐标射线，射不中存放在独立存储区的结构方块；现在逐段把线段变换到结构局部空间检测，并按结构客户端渲染姿态插值，落点圆环与角度线会正确贴在飞艇等物理结构上并随其移动、倾斜。
+
+---
+
+## 1.1.3.4-beta (English)
+
+> Beta: adds the "Aim at a fire control unit's impact point" aim sub-block, fixes impact prediction on physics structures, merges the signal blocks with a duration parameter and fixes cross-channel crosstalk, switch blocks overriding each other and signals that could not be overwritten, and corrects overlay layering in the programming screen.
+
+### Added
+
+- **Aim at a fire control unit's impact point**: a new aim-target sub-block that lets one cannon aim at the predicted impact point of another cannon's loaded shell. The server solves the barrel direction with the same ballistic model used for impact prediction, so two cannons with the same shell and charge land at the same point. Only CBC Smart Cannon Mount / Smart Fixed Cannon Mount are supported, and both cannons must be in the same dimension.
+- **Signal duration**: "Send channel signal" and "Send cable signal" gain a Duration parameter; the signal returns to 0 after the given ticks. Blank or 0 means 1 tick, and an embedded ∞ holds it forever. Once written, the signal keeps counting down even if the computer is switched off, until it expires or is overwritten.
+
+### Improved
+
+- **Merged signal blocks**: the old "Wireless Redstone Switch / Cable Switch" are merged into "Send channel signal / Send cable signal", which now write with strength + duration and hold the value. The last computer to write a channel wins and other computers yield their hold. Old saves keep working (migrated to a permanent hold), but the switch blocks no longer appear in the palette.
+- **Programming-screen overlays**: the operation menu, channel / item pickers, dial and Esc save prompt are now drawn on their own layers, fixing block text and channel widgets from the lower canvas bleeding through.
+
+### Fixed
+
+- **Cross-channel crosstalk**: the old code merged every received channel into a single "strongest value" and dispatched events from that value, so when several channels were active the weaker channels' changes were swallowed; each channel now keeps its own strength and only channels that actually change are dispatched, so "When channel signal is received" triggers independently per channel.
+- **Multiple wireless switches overriding each other**: a computer used to store only one wireless switch state, so setting a second switch overwrote the first; holds are now kept per channel, and multiple switches / sends can be active at the same time.
+- **Signals could not be overwritten by another computer**: a switch only wrote local state, so another computer on the same channel was immediately pushed back by the old holder every tick; the last write to a channel now wins, other computers yield their hold, and writing strength 0 really turns it off.
+- **Impact prediction not sticking to physics structures**: the ballistic simulation only ray-traced world coordinates, so it passed straight through structure blocks stored in the separate storage area. Each segment is now transformed into the structure's local space for the trace, and the marker is interpolated with the client render pose, so the ring and angle line sit correctly on airships and other physics contraptions and move/tilt with them.
+
+---
+
 ## 1.1.3.3-beta
 
 > 测试版（Beta）：新增编程界面一键整理与 Esc 保存确认，估读积木可选择取整方式，智能转速控制器支持竖直摆放。

@@ -69,36 +69,33 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
     private String lastVmError = "";
     /** 上一次发送朗读/音效的 gameTime，用于节流。 */
     private long lastSoundSendTick = -1;
-    private int wirelessReceived;
     /** 按频率对分别记录收到的强度，键是"红物品|蓝物品"。 */
     private final java.util.Map<String, Integer> wirelessReceivedByChannel = new java.util.LinkedHashMap<>();
-    private int lastWirelessReceived;
-    /** 发信积木执行后保持点亮的刻数：1 刻，松开/停止后下一刻立即熄灭。 */
-    private static final long SEND_PULSE_TICKS = 1;
-    /** 发信积木最近一次执行的游戏刻：超过脉冲保持时间就熄灭。 */
-    private long wirelessSendTick = -1;
-    /** 当前是否处于发信状态。 */
-    private boolean wirelessSending;
-    /** 本次脉冲发信用到的频率物品，超时熄灭时按它清掉单独强度与自收状态。 */
-    private ItemStack wirelessSendFirst = ItemStack.EMPTY;
-    private ItemStack wirelessSendSecond = ItemStack.EMPTY;
+    /** 上一次投递给事件积木的各频道强度，用来只触发真正发生变化的频道。 */
+    private final java.util.Map<String, Integer> lastWirelessReceivedByChannel = new java.util.LinkedHashMap<>();
     /** 上一次记录的订阅/发信内容，用来避免每刻刷日志。 */
     private String lastWirelessSubscribeLog = "";
     private String lastWirelessSendLog = "";
 
     /** 线缆发信当前亮着的序列号。 */
     private final java.util.Set<Integer> cableActiveSerials = new java.util.HashSet<>();
-    /** 序列号 → 最近一次执行发信积木的游戏刻。 */
-    private final java.util.Map<Integer, Long> cableSendTick = new java.util.HashMap<>();
+    /** 序列号 → 自动熄灭的游戏刻。 */
+    private final java.util.Map<Integer, Long> cableSendExpire = new java.util.HashMap<>();
     /** 线缆发信写入的拓展器位置。 */
     private net.minecraft.core.BlockPos cableSendPos;
 
-    /** 开关积木：无线红石保持输出的状态与频率；关掉后不再重发。 */
-    private boolean wirelessSwitchOn;
-    private String wirelessSwitchFirst = "";
-    private String wirelessSwitchSecond = "";
-    /** 开关积木：保持输出的线缆序列号集合。 */
+    /** 正在保持输出的无线频道：键是"红物品|蓝物品"，记录强度与自动关闭时刻。 */
+    private final java.util.Map<String, WirelessHold> wirelessHolds = new java.util.LinkedHashMap<>();
+    /** 旧版「线缆开关」保持输出的序列号集合（仅为旧存档保留）。 */
     private final java.util.Set<Integer> cableSwitchOn = new java.util.HashSet<>();
+
+    /** 服务端已加载的全部电脑，用于让同一频道的最后一次写入接管（旧持有者自动让出）。 */
+    private static final java.util.Set<CBComputerBlockEntity> LOADED_COMPUTERS =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /** 一组保持中的无线信号：强度会在保持时间内持续写给频道。 */
+    private record WirelessHold(ItemStack first, ItemStack second, int strength, long expireTick) {
+    }
 
     /** 当前已加入的局域网：键是规范化后的局域网 ID；换卡或拔卡时随 tick 同步增删。 */
     private final java.util.Map<String, com.mcl.cbtc.lan.LanBus.LanNetwork> lanNetworks =
@@ -128,6 +125,44 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
     /** 火控单位正在执行的「瞄准并击杀全部锁定目标」任务；null 表示没有任务。 */
     @Nullable
     private KillJob killJob;
+
+    /** 落点瞄准缓存：同一门火炮每几刻才重新模拟一次，避免每刻跑一遍完整弹道。 */
+    private final java.util.Map<String, CachedImpact> impactPoints = new java.util.HashMap<>();
+    /** 落点缓存的有效间隔（刻）。 */
+    private static final int IMPACT_REFRESH_TICKS = 5;
+
+    /** 落点瞄准的弹道方向缓存：同一组「观察炮 + 瞄准炮」每几刻才重新解算一次。 */
+    private final java.util.Map<String, CachedAim> impactAims = new java.util.HashMap<>();
+
+    /** 一组落点瞄准最近一次解出的炮管世界方向。 */
+    private static final class CachedAim {
+        final long gameTime;
+        final net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension;
+        final net.minecraft.world.phys.Vec3 direction;
+
+        CachedAim(long gameTime,
+                  net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
+                  net.minecraft.world.phys.Vec3 direction) {
+            this.gameTime = gameTime;
+            this.dimension = dimension;
+            this.direction = direction;
+        }
+    }
+
+    /** 一门火炮最近一次模拟出的落点。 */
+    private static final class CachedImpact {
+        final long gameTime;
+        final net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension;
+        final net.minecraft.world.phys.Vec3 point;
+
+        CachedImpact(long gameTime,
+                     net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
+                     net.minecraft.world.phys.Vec3 point) {
+            this.gameTime = gameTime;
+            this.dimension = dimension;
+            this.point = point;
+        }
+    }
 
     /** 火控击杀任务：任务期间持续瞄准并开火，玩家的瞄准/开火指令被忽略。 */
     private static final class KillJob {
@@ -193,18 +228,24 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
             updateWirelessChannels();
             // 条件积木要判断"此刻是否有信号"，所以每刻同步持续强度，而不只在变化时投递
             vm.setWirelessStrength(wirelessReceivedByChannel);
-            if (wirelessReceived != lastWirelessReceived) {
-                lastWirelessReceived = wirelessReceived;
-                vm.receiveWirelessRedstone(wirelessReceived);
+            // 事件积木按频道投递：哪个频道的强度变了就只通知这个频道
+            java.util.Set<String> channels = new java.util.LinkedHashSet<>(wirelessReceivedByChannel.keySet());
+            channels.addAll(lastWirelessReceivedByChannel.keySet());
+            for (String channel : channels) {
+                int now = wirelessReceivedByChannel.getOrDefault(channel, 0);
+                int previous = lastWirelessReceivedByChannel.getOrDefault(channel, 0);
+                if (now != previous) {
+                    vm.receiveWirelessRedstone(channel, now);
+                }
             }
+            lastWirelessReceivedByChannel.clear();
+            lastWirelessReceivedByChannel.putAll(wirelessReceivedByChannel);
             vm.tick(serverLevel.getGameTime());
             // 火控击杀任务独立于积木执行流运行，每刻推进一次
             tickKillJob();
         }
-        // 开关积木：开着的信号每刻重发一次，不会被下面的脉冲超时掐掉
-        tickSignalSwitches();
-        // 发信积木"按住才亮"：本刻没再执行就熄灭，关机时也走这里清零
-        tickWirelessTransmitter();
+        // 保持中的无线信号：到期自动关闭，关机时全部清零
+        tickWirelessHolds();
         tickCableTransmitter();
         tickSoundParticles();
         // 每半秒确认一次发声外设还在，避免音响被拆掉后客户端的歌继续响
@@ -1338,6 +1379,11 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         net.minecraft.world.phys.Vec3 center = cbtc$armCenter(serverLevel, arm);
         // 相对参考系：火控单位方块的初始朝向就是 0°
         double referenceYaw = cbtc$initialYaw(arm);
+        if (target.impact() != null) {
+            // 瞄准另一门火炮的预测落点：先求落点，再反解本炮的弹道方向
+            cbtc$aimAtImpactPoint(devices, sentryDeviceId, target, arm);
+            return;
+        }
         net.minecraft.world.phys.Vec3 point;
         if (target.usesSight()) {
             com.mcl.cbtc.item.DeviceModuleItem.Device sight = devices.get(target.sight());
@@ -1400,6 +1446,111 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
                                                                  net.minecraft.world.level.block.entity.BlockEntity arm) {
         return net.minecraft.world.phys.Vec3.atCenterOf(
                 com.mcl.cbtc.device.Devices.projectPos(level, arm.getBlockPos()));
+    }
+
+    /**
+     * 另一门火炮当前炮弹的预测落点（世界坐标）。
+     * <p>
+     * 只用 CBC 智能炮座；两门炮不在同一维度、没有装填炮弹或没装雷达时返回 null，
+     * 这时保持上一次朝向。落点每 {@link #IMPACT_REFRESH_TICKS} 刻才重新模拟一次。
+     */
+    @Nullable
+    private net.minecraft.world.phys.Vec3 cbtc$impactTargetPoint(
+            java.util.Map<String, com.mcl.cbtc.item.DeviceModuleItem.Device> devices,
+            String sourceDeviceId, net.minecraft.world.level.block.entity.BlockEntity targetArm) {
+        if (sourceDeviceId == null || sourceDeviceId.isBlank()
+                || !com.mcl.cbtc.compat.cbc.CbcCannons.loaded()
+                || !com.mcl.cbtc.compat.Radar.loaded()) {
+            return null;
+        }
+        net.minecraft.world.level.block.entity.BlockEntity source =
+                sentryArm(devices.get(sourceDeviceId));
+        if (source == null || !cbtc$isSmartMount(source) || source.getLevel() == null
+                || source.getLevel() != targetArm.getLevel()
+                || !(source.getLevel() instanceof ServerLevel sourceLevel)) {
+            return null;
+        }
+        long gameTime = sourceLevel.getGameTime();
+        CachedImpact cached = impactPoints.get(sourceDeviceId);
+        if (cached != null && cached.dimension.equals(sourceLevel.dimension())
+                && gameTime - cached.gameTime < IMPACT_REFRESH_TICKS) {
+            return cached.point;
+        }
+        net.minecraft.world.phys.Vec3 point =
+                com.mcl.cbtc.compat.cbc.CannonImpactPredictor.impactPoint(sourceLevel, source);
+        if (point == null) {
+            impactPoints.remove(sourceDeviceId);
+            return null;
+        }
+        impactPoints.put(sourceDeviceId, new CachedImpact(gameTime, sourceLevel.dimension(), point));
+        return point;
+    }
+
+    /**
+     * 瞄准另一门火炮的预测落点。
+     * <p>
+     * 只把炮管指向落点是不够的——重力与阻力会让炮弹提前落地。
+     * 这里用与落点预测相同的弹道模型反解出本炮应有的炮管方向，
+     * 两门炮的炮弹相同时落点才会真正重合。解算结果缓存几刻，避免每刻都跑模拟。
+     */
+    private void cbtc$aimAtImpactPoint(
+            java.util.Map<String, com.mcl.cbtc.item.DeviceModuleItem.Device> devices,
+            String sentryDeviceId, com.mcl.cbtc.core.Value.Target target,
+            net.minecraft.world.level.block.entity.BlockEntity arm) {
+        if (!cbtc$isSmartMount(arm) || !(arm.getLevel() instanceof ServerLevel armLevel)
+                || !com.mcl.cbtc.compat.cbc.CbcCannons.loaded()
+                || !com.mcl.cbtc.compat.Radar.loaded()) {
+            return;
+        }
+        net.minecraft.world.phys.Vec3 point = cbtc$impactTargetPoint(devices, target.impact(), arm);
+        if (point == null) {
+            return;
+        }
+        String key = target.impact() + "|" + sentryDeviceId;
+        long gameTime = armLevel.getGameTime();
+        CachedAim cached = impactAims.get(key);
+        net.minecraft.world.phys.Vec3 direction;
+        if (cached != null && cached.dimension.equals(armLevel.dimension())
+                && gameTime - cached.gameTime < IMPACT_REFRESH_TICKS) {
+            direction = cached.direction;
+        } else {
+            direction = com.mcl.cbtc.compat.cbc.CannonImpactPredictor.aimDirection(
+                    armLevel, arm, point);
+            if (direction == null) {
+                impactAims.remove(key);
+                return;
+            }
+            impactAims.put(key, new CachedAim(gameTime, armLevel.dimension(), direction));
+        }
+        if (target.clamp() != null) {
+            direction = cbtc$clampDirection(direction, target.clamp(),
+                    target.clamp().relative() ? cbtc$initialYaw(arm) : Double.NaN);
+        }
+        // 炮座在物理结构上时方向要连结构旋转一起换算到局部坐标系
+        net.minecraft.world.phys.Vec3 localDirection =
+                com.mcl.cbtc.device.Devices.toLocalDirection(armLevel, arm.getBlockPos(), direction);
+        com.mcl.cbtc.compat.cbc.CannonMountCompat.aimDirection(arm, localDirection);
+    }
+
+    /** 按「限制瞄准角」把方向夹一次（与按点夹取同一套角度规则）。 */
+    private static net.minecraft.world.phys.Vec3 cbtc$clampDirection(
+            net.minecraft.world.phys.Vec3 direction,
+            com.mcl.cbtc.core.Value.Target.Clamp clamp, double referenceYaw) {
+        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
+        if (horizontal < 1.0E-6D && Math.abs(direction.y) < 1.0E-6D) {
+            return direction;
+        }
+        double yaw = Math.toDegrees(Math.atan2(-direction.x, direction.z));
+        double pitch = Math.toDegrees(Math.atan2(direction.y, horizontal));
+        double base = Double.isNaN(referenceYaw) ? 0.0D : referenceYaw;
+        double centerH = (clamp.hMin() + clamp.hMax()) / 2.0D;
+        double half = (clamp.hMax() - clamp.hMin()) / 2.0D;
+        double offset = cbtc$wrapAngle(cbtc$wrapAngle(yaw - base) - centerH);
+        offset = Math.max(-half, Math.min(half, offset));
+        double outYaw = base + centerH + offset;
+        double outPitch = Math.max(-90.0D, Math.min(90.0D,
+                Math.max(clamp.vMin(), Math.min(clamp.vMax(), pitch))));
+        return cbtc$direction(outYaw, outPitch);
     }
 
     /** 水平/垂直角度 → 单位方向：正南 0°、向西为正，垂直抬头为正。 */
@@ -2055,12 +2206,6 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         if (previous == null ? strength > 0 : previous != strength) {
             CreateBetterComputer.LOGGER.info("[{}] 无线接收 {} = {}", name, channelKey, strength);
         }
-        // wirelessReceived 保留"所有频道里最强的那个"，供旧的单频道积木使用
-        int max = 0;
-        for (int value : wirelessReceivedByChannel.values()) {
-            max = Math.max(max, value);
-        }
-        wirelessReceived = max;
     }
 
     public int wirelessStrengthOf(String channelKey) {
@@ -2092,10 +2237,9 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
                     wirelessItem(node.param("channel")),
                     wirelessItem(node.param("channel2"))});
         }
-        // 开关正在保持的频率也要一直订阅
-        if (wirelessSwitchOn) {
-            pairs.add(new ItemStack[]{
-                    wirelessItem(wirelessSwitchFirst), wirelessItem(wirelessSwitchSecond)});
+        // 正在保持的频道也要一直订阅
+        for (WirelessHold hold : wirelessHolds.values()) {
+            pairs.add(new ItemStack[]{hold.first(), hold.second()});
         }
         if (pairs.isEmpty()) {
             link.setFrequencies(ItemStack.EMPTY, ItemStack.EMPTY);
@@ -2126,11 +2270,6 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         return first.getItem() + "|" + second.getItem();
     }
 
-    /** 两组频率是不是同一对物品。 */
-    private static boolean sameFrequency(ItemStack first, ItemStack other) {
-        return first.getItem() == other.getItem();
-    }
-
     /** 把积木里的物品 ID 字符串转成频率物品；空串按红石粉处理。 */
     private static ItemStack wirelessItem(String id) {
         return net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
@@ -2139,59 +2278,122 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
     }
 
     /**
-     * 发送无线红石信号。
+     * 向频道写入一次信号并保持一段时间。
      * <p>
-     * 只负责"点亮"：信号在执行的这一 tick 有效，下一 tick 如果没有再执行同一条积木，
-     * 由 {@link #tickWirelessTransmitter()} 熄灭。也就是按下亮、松开灭。
+     * 强度 0 表示关闭；否则保持到 {@code durationTicks} 刻后自动归 0。
+     * 同一频道以最后一次写入为准：写入前会让出其他电脑对该频道的持有，
+     * 这样另一台电脑也能把它关掉。
      * <p>
-     * 频道表由 {@link #updateWirelessChannels()} 常驻订阅，这里只改这一组频率的强度，
-     * 不会把正在接收的频道顶掉。另外 Create 的网络计算功率时会跳过发起者本人
-     * （{@code updateNetworkOf} 里的 {@code member == actor}），所以这里自己补一份接收状态，
-     * 否则"自己发自己收"永远收不到。
+     * Create 的网络计算功率时会跳过发起者本人（{@code updateNetworkOf} 里的 {@code member == actor}），
+     * 所以这里自己补一份接收状态，否则"自己发自己收"永远收不到。
      */
     @Override
-    public void sendWirelessRedstone(String first, String second, int strength) {
+    public void sendWirelessRedstone(String first, String second, int strength, int durationTicks) {
         if (!hasWirelessRedstoneModule()) {
             return;
         }
         ItemStack redItem = wirelessItem(first);
         ItemStack blueItem = wirelessItem(second);
         int value = Math.max(0, Math.min(15, strength));
-        wirelessSendFirst = redItem;
-        wirelessSendSecond = blueItem;
-        wirelessSendTick = level == null ? 0 : level.getGameTime();
-        wirelessSending = true;
+        String key = wirelessKey(redItem, blueItem);
+        // 最后写入的电脑接管该频道，其它电脑之前的保持全部让出
+        yieldOtherComputers(key);
+        if (value <= 0) {
+            wirelessHolds.remove(key);
+            link.clearKeyStrength(redItem, blueItem);
+            onWirelessRedstoneReceived(key, 0);
+            updateWirelessChannels();
+            logSend("无线关闭 " + key);
+            return;
+        }
+        // 持续时间嵌入 ∞ 时按永久保持处理
+        boolean infinite = durationTicks == MachineHost.INFINITE_DURATION;
+        long ticks = infinite ? Long.MAX_VALUE : Math.max(1, durationTicks);
+        long now = level == null ? 0 : level.getGameTime();
+        long expire = infinite ? Long.MAX_VALUE : now + ticks;
+        wirelessHolds.put(key, new WirelessHold(redItem, blueItem, value, expire));
         link.setKeyStrength(redItem, blueItem, value);
-        onWirelessRedstoneReceived(wirelessKey(redItem, blueItem), value);
-        String log = wirelessKey(redItem, blueItem) + "=" + value;
-        if (!log.equals(lastWirelessSendLog)) {
-            lastWirelessSendLog = log;
-            CreateBetterComputer.LOGGER.info("[{}] 无线发信 {} 强度 {}", name,
-                    wirelessKey(redItem, blueItem), value);
+        onWirelessRedstoneReceived(key, value);
+        updateWirelessChannels();
+        logSend("无线发信 " + key + " 强度 " + value + " 持续 " + (infinite ? "∞" : ticks + " 刻"));
+    }
+
+    /** 同频道的其他电脑让出保持状态，实现"最后写入生效"。 */
+    private void yieldOtherComputers(String key) {
+        for (CBComputerBlockEntity other : LOADED_COMPUTERS) {
+            if (other != this && other.level == level) {
+                other.yieldWirelessChannel(key);
+            }
         }
     }
 
-    /** 每刻收尾：超过最短脉冲时长仍没有再执行发信积木就熄灭。 */
-    private void tickWirelessTransmitter() {
-        if (!wirelessSending || level == null) {
+    /** 让出某组频道：清掉强度与保持记录，但保留接收订阅。 */
+    private void yieldWirelessChannel(String key) {
+        WirelessHold hold = wirelessHolds.remove(key);
+        if (hold == null) {
             return;
         }
-        if (level.getGameTime() - wirelessSendTick >= SEND_PULSE_TICKS) {
-            wirelessSending = false;
-            lastWirelessSendLog = "";
-            ItemStack redItem = wirelessSendFirst;
-            ItemStack blueItem = wirelessSendSecond;
-            wirelessSendFirst = ItemStack.EMPTY;
-            wirelessSendSecond = ItemStack.EMPTY;
-            // 开关正持有同一组频率时保留强度，否则这次脉冲的发送与自收状态一起清掉
-            boolean heldBySwitch = wirelessSwitchOn
-                    && sameFrequency(redItem, wirelessItem(wirelessSwitchFirst))
-                    && sameFrequency(blueItem, wirelessItem(wirelessSwitchSecond));
-            if (!heldBySwitch) {
-                link.clearKeyStrength(redItem, blueItem);
-                onWirelessRedstoneReceived(wirelessKey(redItem, blueItem), 0);
-            }
+        link.clearKeyStrength(hold.first(), hold.second());
+        onWirelessRedstoneReceived(key, 0);
+        updateWirelessChannels();
+    }
+
+    private void logSend(String text) {
+        if (!text.equals(lastWirelessSendLog)) {
+            lastWirelessSendLog = text;
+            CreateBetterComputer.LOGGER.info("[{}] {}", name, text);
         }
+    }
+
+    /**
+     * 每刻结算无线保持：到期自动关闭。
+     * <p>
+     * 关机不清空：信号是电脑写进频道的状态，电脑关机后仍应保持，
+     * 直到持续时间走完或被别的电脑覆盖；只有拔掉无线模块或方块被拆时才清空。
+     */
+    private void tickWirelessHolds() {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        if (!hasWirelessRedstoneModule()) {
+            clearWirelessHolds();
+            return;
+        }
+        long now = level.getGameTime();
+        boolean changed = false;
+        java.util.Iterator<java.util.Map.Entry<String, WirelessHold>> iterator =
+                wirelessHolds.entrySet().iterator();
+        while (iterator.hasNext()) {
+            java.util.Map.Entry<String, WirelessHold> entry = iterator.next();
+            WirelessHold hold = entry.getValue();
+            if (now >= hold.expireTick()) {
+                link.clearKeyStrength(hold.first(), hold.second());
+                onWirelessRedstoneReceived(entry.getKey(), 0);
+                iterator.remove();
+                changed = true;
+                continue;
+            }
+            // 频率重新订阅后单独强度会丢，这里每刻补写一次
+            link.setKeyStrength(hold.first(), hold.second(), hold.strength());
+            onWirelessRedstoneReceived(entry.getKey(), hold.strength());
+        }
+        if (changed) {
+            updateWirelessChannels();
+        }
+    }
+
+    /** 清空全部保持中的无线频道。 */
+    private void clearWirelessHolds() {
+        if (wirelessHolds.isEmpty()) {
+            return;
+        }
+        for (java.util.Map.Entry<String, WirelessHold> entry : wirelessHolds.entrySet()) {
+            WirelessHold hold = entry.getValue();
+            link.clearKeyStrength(hold.first(), hold.second());
+            onWirelessRedstoneReceived(entry.getKey(), 0);
+        }
+        wirelessHolds.clear();
+        updateWirelessChannels();
     }
 
     // ---------------------------------------------------------------- 线缆发信
@@ -2203,12 +2405,12 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
     }
 
     /**
-     * 通过线缆向拓展器的某个序列号（1~64）发信。
+     * 通过线缆向拓展器的某个序列号（1~64）写入一次信号并保持。
      * <p>
-     * 与无线红石一致：只在执行的这一 tick 亮起，下一 tick 没再执行同一序列号就熄灭。
+     * 强度 0 表示关闭；否则保持 {@code durationTicks} 刻后自动归 0。
      */
     @Override
-    public void sendCableSignal(int serial, int strength) {
+    public void sendCableSignal(int serial, int strength, int durationTicks) {
         ExpanderBlockEntity expander = attachedExpander();
         if (level == null || level.isClientSide || expander == null || !expander.hasCableModule()) {
             return;
@@ -2216,25 +2418,46 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         int channel = Math.max(1, Math.min(com.mcl.cbtc.compat.cable.CableCompat.CHANNELS, serial));
         int value = Math.max(0, Math.min(15, strength));
         cableSendPos = expander.getBlockPos();
+        if (value <= 0) {
+            cableSendExpire.remove(channel);
+            cableActiveSerials.remove(channel);
+            com.mcl.cbtc.compat.cable.CableCompat.setSignal(level, cableSendPos, channel, 0);
+            return;
+        }
         cableActiveSerials.add(channel);
-        cableSendTick.put(channel, level.getGameTime());
+        boolean infinite = durationTicks == MachineHost.INFINITE_DURATION;
+        cableSendExpire.put(channel, infinite ? Long.MAX_VALUE
+                : level.getGameTime() + Math.max(1, durationTicks));
         com.mcl.cbtc.compat.cable.CableCompat.setSignal(level, cableSendPos, channel, value);
     }
 
-    /** 每刻收尾：超过最短脉冲时长仍没再执行的序列号全部熄灭。 */
+    /**
+     * 每刻收尾：到达保持时间的序列号自动熄灭。
+     * <p>
+     * 与无线一致，电脑关机不会清空已经写入的信号，持续时间仍然照常走完。
+     */
     private void tickCableTransmitter() {
-        if (level == null || level.isClientSide || cableSendTick.isEmpty()) {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        // 旧版「线缆开关」：开机时每刻续发一次；关机后就让它保持现状
+        if (powered && !cableSwitchOn.isEmpty()) {
+            for (int channel : cableSwitchOn) {
+                sendCableSignal(channel, 15, 1);
+            }
+        }
+        if (cableSendExpire.isEmpty()) {
             return;
         }
         long now = level.getGameTime();
-        java.util.Iterator<java.util.Map.Entry<Integer, Long>> iterator = cableSendTick.entrySet().iterator();
+        java.util.Iterator<java.util.Map.Entry<Integer, Long>> iterator = cableSendExpire.entrySet().iterator();
         while (iterator.hasNext()) {
             java.util.Map.Entry<Integer, Long> entry = iterator.next();
-            if (now - entry.getValue() < SEND_PULSE_TICKS) {
+            if (now < entry.getValue()) {
                 continue;
             }
             int channel = entry.getKey();
-            // 开关持有时这根序列号由开关负责，不吃脉冲超时，避免每刻闪一下
+            // 旧版线缆开关持有时这根序列号由开关负责
             if (cableSwitchOn.contains(channel)) {
                 continue;
             }
@@ -2254,41 +2477,37 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
             }
         }
         cableActiveSerials.clear();
-        cableSendTick.clear();
+        cableSendExpire.clear();
     }
 
     // ---------------------------------------------------------------- 红石开关
 
-    /**
-     * 无线红石开关：记住这组频率想要的通断状态。
-     * <p>
-     * 打开时只给这组频率单独指定强度 15（不影响其它频率的发送），
-     * 并在 {@link #updateWirelessChannels()} 里保持订阅，所以不会像一次性发信那样一刻就灭。
-     */
+    /** 旧版「无线红石开关」：仅为旧存档保留，行为与原来一致（一直保持）。 */
     @Override
     public void setWirelessRedstoneSwitch(String first, String second, boolean on) {
         if (!hasWirelessRedstoneModule()) {
             return;
         }
-        wirelessSwitchOn = on;
-        wirelessSwitchFirst = first == null ? "" : first;
-        wirelessSwitchSecond = second == null ? "" : second;
+        ItemStack redItem = wirelessItem(first);
+        ItemStack blueItem = wirelessItem(second);
+        String key = wirelessKey(redItem, blueItem);
         if (on) {
-            link.setKeyStrength(wirelessItem(wirelessSwitchFirst), wirelessItem(wirelessSwitchSecond), 15);
+            yieldOtherComputers(key);
+            wirelessHolds.put(key, new WirelessHold(redItem, blueItem, 15, Long.MAX_VALUE));
+            link.setKeyStrength(redItem, blueItem, 15);
             // 同样自己补一份接收状态，让"自己发自己收"成立
-            onWirelessRedstoneReceived(wirelessKey(wirelessItem(wirelessSwitchFirst),
-                    wirelessItem(wirelessSwitchSecond)), 15);
+            onWirelessRedstoneReceived(key, 15);
             // 立刻把新频率订阅上，避免要等到下一 tick 才开始发信
             updateWirelessChannels();
         } else {
-            link.clearKeyStrength(wirelessItem(wirelessSwitchFirst), wirelessItem(wirelessSwitchSecond));
-            onWirelessRedstoneReceived(wirelessKey(wirelessItem(wirelessSwitchFirst),
-                    wirelessItem(wirelessSwitchSecond)), 0);
+            wirelessHolds.remove(key);
+            link.clearKeyStrength(redItem, blueItem);
+            onWirelessRedstoneReceived(key, 0);
             updateWirelessChannels();
         }
     }
 
-    /** 线缆开关：记住某根序列号想要的通断状态；关掉时立即写回 0。 */
+    /** 旧版「线缆开关」：仅为旧存档保留，每刻由 tickCableTransmitter 续发。 */
     @Override
     public void setCableSignalSwitch(int serial, boolean on) {
         ExpanderBlockEntity expander = attachedExpander();
@@ -2298,66 +2517,13 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         int channel = Math.max(1, Math.min(com.mcl.cbtc.compat.cable.CableCompat.CHANNELS, serial));
         if (on) {
             cableSwitchOn.add(channel);
-            sendCableSignal(channel, 15);
+            sendCableSignal(channel, 15, 1);
             return;
         }
         cableSwitchOn.remove(channel);
-        cableSendTick.remove(channel);
+        cableSendExpire.remove(channel);
         cableActiveSerials.remove(channel);
         com.mcl.cbtc.compat.cable.CableCompat.setSignal(level, expander.getBlockPos(), channel, 0);
-    }
-
-    /**
-     * 开关积木每刻重发一次保持中的信号。
-     * <p>
-     * 关机、拔掉模块时把开关全部清零，避免电脑不运行时还在对外输出。
-     */
-    private void tickSignalSwitches() {
-        if (level == null || level.isClientSide) {
-            return;
-        }
-        if (!powered) {
-            if (wirelessSwitchOn) {
-                link.clearKeyStrength(wirelessItem(wirelessSwitchFirst), wirelessItem(wirelessSwitchSecond));
-            }
-            if (!cableSwitchOn.isEmpty()) {
-                ExpanderBlockEntity expander = attachedExpander();
-                if (expander != null) {
-                    for (int channel : cableSwitchOn) {
-                        com.mcl.cbtc.compat.cable.CableCompat.setSignal(
-                                level, expander.getBlockPos(), channel, 0);
-                    }
-                }
-            }
-            clearSignalSwitches();
-            return;
-        }
-        if (wirelessSwitchOn && hasWirelessRedstoneModule()) {
-            // 频率每次重新订阅后（例如被一次性发信挤掉）都保持这个单独强度与自收状态
-            ItemStack redItem = wirelessItem(wirelessSwitchFirst);
-            ItemStack blueItem = wirelessItem(wirelessSwitchSecond);
-            link.setKeyStrength(redItem, blueItem, 15);
-            onWirelessRedstoneReceived(wirelessKey(redItem, blueItem), 15);
-        }
-        if (!cableSwitchOn.isEmpty()) {
-            for (int channel : cableSwitchOn) {
-                sendCableSignal(channel, 15);
-            }
-        }
-    }
-
-    /** 电脑关机或模块被拔掉时清空开关状态（不发信，只清记录）。 */
-    private void clearSignalSwitches() {
-        if (wirelessSwitchOn) {
-            ItemStack redItem = wirelessItem(wirelessSwitchFirst);
-            ItemStack blueItem = wirelessItem(wirelessSwitchSecond);
-            link.clearKeyStrength(redItem, blueItem);
-            onWirelessRedstoneReceived(wirelessKey(redItem, blueItem), 0);
-        }
-        wirelessSwitchOn = false;
-        wirelessSwitchFirst = "";
-        wirelessSwitchSecond = "";
-        cableSwitchOn.clear();
     }
 
     // ---------------------------------------------------------------- 频率 / 组
@@ -2489,22 +2655,14 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
             return;
         }
         if (!hasWirelessRedstoneModule()) {
-            wirelessSending = false;
-            wirelessSendTick = -1;
-            wirelessReceived = 0;
             wirelessReceivedByChannel.clear();
-            lastWirelessReceived = 0;
+            lastWirelessReceivedByChannel.clear();
             link.setStrength(0);
-            // 拔掉无线模块后，开关保持的那组频率也一并失效
-            if (wirelessSwitchOn) {
-                link.clearKeyStrength(wirelessItem(wirelessSwitchFirst), wirelessItem(wirelessSwitchSecond));
-                wirelessSwitchOn = false;
-                wirelessSwitchFirst = "";
-                wirelessSwitchSecond = "";
-            }
+            // 拔掉无线模块后，保持中的频道全部失效
+            clearWirelessHolds();
         }
         // 拔掉线缆模块卡后，正在进行的线缆发信要立刻停下并清零
-        if (!hasCableModule() && !cableSendTick.isEmpty()) {
+        if (!hasCableModule() && !cableSendExpire.isEmpty()) {
             stopCableSignal();
         }
         if (!hasCableModule()) {
@@ -2614,6 +2772,7 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
     public void onLoad() {
         super.onLoad();
         if (level != null && !level.isClientSide) {
+            LOADED_COMPUTERS.add(this);
             vm.setProgram(program);
             updateWirelessChannels();
             resubscribeBroadcasts();
@@ -2623,6 +2782,7 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
     @Override
     public void setRemoved() {
         if (level != null && !level.isClientSide) {
+            LOADED_COMPUTERS.remove(this);
             BroadcastBus.unsubscribeAll(this);
             leaveLan();
             leaveInternet();
@@ -2668,10 +2828,17 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         }
         tag.put("Display", lines);
 
-        // 开关状态：区块重载后依然保持原来的通断
-        tag.putBoolean("WireSwitch", wirelessSwitchOn);
-        tag.putString("WireSwitch1", wirelessSwitchFirst);
-        tag.putString("WireSwitch2", wirelessSwitchSecond);
+        // 保持中的无线信号：区块重载后按剩余时间继续，过期后自动关闭
+        ListTag wireHolds = new ListTag();
+        for (WirelessHold hold : wirelessHolds.values()) {
+            CompoundTag entry = new CompoundTag();
+            entry.putString("First", hold.first().getItem().toString());
+            entry.putString("Second", hold.second().getItem().toString());
+            entry.putInt("Strength", hold.strength());
+            entry.putLong("Expire", hold.expireTick());
+            wireHolds.add(entry);
+        }
+        tag.put("WireHolds", wireHolds);
         tag.putIntArray("CableSwitch", cableSwitchOn.stream().mapToInt(Integer::intValue).toArray());
     }
 
@@ -2691,10 +2858,35 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
             displayLines[i] = i < lines.size() ? lines.getString(i) : "";
         }
 
-        // 开关状态：重新加载后由 tickSignalSwitches 继续重发
-        wirelessSwitchOn = tag.getBoolean("WireSwitch");
-        wirelessSwitchFirst = tag.getString("WireSwitch1");
-        wirelessSwitchSecond = tag.getString("WireSwitch2");
+        // 保持中的无线信号：重新加载后由 tickWirelessHolds 继续续期与关闭
+        wirelessHolds.clear();
+        ListTag wireHolds = tag.getList("WireHolds", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < wireHolds.size(); i++) {
+            CompoundTag entry = wireHolds.getCompound(i);
+            ItemStack redItem = wirelessItem(entry.getString("First"));
+            ItemStack blueItem = wirelessItem(entry.getString("Second"));
+            int strength = Math.max(1, Math.min(15, entry.getInt("Strength")));
+            wirelessHolds.put(wirelessKey(redItem, blueItem),
+                    new WirelessHold(redItem, blueItem, strength, entry.getLong("Expire")));
+        }
+        // 旧存档迁移：上一版的 WireSwitches 是没有时限的开关，按永久保持处理
+        if (wirelessHolds.isEmpty()) {
+            ListTag wireSwitches = tag.getList("WireSwitches", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            for (int i = 0; i < wireSwitches.size(); i++) {
+                CompoundTag entry = wireSwitches.getCompound(i);
+                ItemStack redItem = wirelessItem(entry.getString("First"));
+                ItemStack blueItem = wirelessItem(entry.getString("Second"));
+                wirelessHolds.put(wirelessKey(redItem, blueItem),
+                        new WirelessHold(redItem, blueItem, 15, Long.MAX_VALUE));
+            }
+        }
+        // 更早的存档只有一个开关字段
+        if (wirelessHolds.isEmpty() && tag.getBoolean("WireSwitch")) {
+            ItemStack redItem = wirelessItem(tag.getString("WireSwitch1"));
+            ItemStack blueItem = wirelessItem(tag.getString("WireSwitch2"));
+            wirelessHolds.put(wirelessKey(redItem, blueItem),
+                    new WirelessHold(redItem, blueItem, 15, Long.MAX_VALUE));
+        }
         cableSwitchOn.clear();
         for (int serial : tag.getIntArray("CableSwitch")) {
             cableSwitchOn.add(serial);

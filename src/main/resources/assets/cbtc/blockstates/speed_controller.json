@@ -6,6 +6,10 @@
     },
     "axis=z": {
       "model": "cbtc:block/speed_controller"
+    },
+    "axis=y": {
+      "model": "cbtc:block/speed_controller",
+      "x": 90
     }
   }
 }

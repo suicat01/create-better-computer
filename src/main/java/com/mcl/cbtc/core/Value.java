@@ -51,7 +51,8 @@ public sealed interface Value permits Value.Num, Value.Bool, Value.Str, Value.Se
                         tag.getBoolean("R"), tag.getDouble("Y"), tag.getDouble("P"),
                         tag.getBoolean("F"),
                         clamp.length == 4 ? new Target.Clamp(clamp[0], clamp[1], clamp[2], clamp[3],
-                                tag.getBoolean("CR")) : null);
+                                tag.getBoolean("CR")) : null,
+                        tag.contains("I", Tag.TAG_STRING) ? tag.getString("I") : null);
             }
             default -> new Num(tag.getDouble("V"), false, tag.getString("U"));
         };
@@ -95,8 +96,12 @@ public sealed interface Value permits Value.Num, Value.Bool, Value.Str, Value.Se
         @Override
         public String asText() {
             double shown = percent ? v * 100 : v;
-            String number = shown == Math.rint(shown) && !Double.isInfinite(shown)
-                    ? Long.toString((long) shown) : Double.toString(shown);
+            String number;
+            if (Double.isInfinite(shown)) {
+                number = shown < 0 ? "-∞" : "∞";
+            } else {
+                number = shown == Math.rint(shown) ? Long.toString((long) shown) : Double.toString(shown);
+            }
             String suffix = unit == null ? "" : unit;
             // 英文字母开头的单位（RPM、kFE）补一个空格，中文单位与符号（度、%）直接贴上去
             if (!suffix.isEmpty() && suffix.charAt(0) < 128
@@ -266,14 +271,20 @@ public sealed interface Value permits Value.Num, Value.Bool, Value.Str, Value.Se
      * {@code offset} 为真表示在准星方向的基础上再叠加这两个角度。
      * {@code relative} 为真表示角度以火控单位的初始朝向为 0°（而不是世界方位）。
      * {@code clamp} 不为空时，最终瞄准角会被夹进给定范围，由瞄准时统一处理。
+     * {@code impact} 不为空时表示直接瞄准另一门火炮的预测落点，值是那门火炮的外设 ID。
      */
     record Target(@Nullable String sight, boolean offset, double yaw, double pitch,
-                  boolean relative, @Nullable Clamp clamp) implements Value {
+                  boolean relative, @Nullable Clamp clamp, @Nullable String impact) implements Value {
         /** 瞄准角限制范围（度）：先按参考系换算，再夹取。 */
         public record Clamp(double vMin, double vMax, double hMin, double hMax, boolean relative) {
             Clamp(double vMin, double vMax, double hMin, double hMax) {
                 this(vMin, vMax, hMin, hMax, false);
             }
+        }
+
+        Target(String sight, boolean offset, double yaw, double pitch, boolean relative,
+               @Nullable Clamp clamp) {
+            this(sight, offset, yaw, pitch, relative, clamp, null);
         }
 
         Target(String sight, boolean offset, double yaw, double pitch) {
@@ -305,14 +316,24 @@ public sealed interface Value permits Value.Num, Value.Bool, Value.Str, Value.Se
             return new Target(sight, true, yaw, pitch, relative, null);
         }
 
+        /** 瞄准指定火控单位当前炮弹的预测落点。 */
+        public static Target impact(String sentryDeviceId) {
+            return new Target(null, false, 0.0D, 0.0D, false, null, sentryDeviceId);
+        }
+
         /** 套上一层角度限制（范围与参考系由「限制瞄准角」提供，不改动内层目标的参考系）。 */
         public Target withClamp(Clamp limit) {
-            return new Target(sight, offset, yaw, pitch, relative, limit);
+            return new Target(sight, offset, yaw, pitch, relative, limit, impact);
         }
 
         /** 是否以准星处为基准；否则只看角度。 */
         public boolean usesSight() {
             return sight != null && !sight.isBlank();
+        }
+
+        /** 是否瞄向另一门火炮的预测落点。 */
+        public boolean usesImpact() {
+            return impact != null && !impact.isBlank();
         }
 
         @Override
@@ -328,6 +349,9 @@ public sealed interface Value permits Value.Num, Value.Bool, Value.Str, Value.Se
         @Override
         public String asText() {
             String base;
+            if (usesImpact()) {
+                return "落点 " + impact;
+            }
             if (!usesSight()) {
                 base = "水平 " + formatNumber(yaw) + "° 垂直 " + formatNumber(pitch) + "°";
             } else {
@@ -348,6 +372,9 @@ public sealed interface Value permits Value.Num, Value.Bool, Value.Str, Value.Se
             tag.putDouble("Y", yaw);
             tag.putDouble("P", pitch);
             tag.putBoolean("F", relative);
+            if (impact != null) {
+                tag.putString("I", impact);
+            }
             if (clamp != null) {
                 net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
                 list.add(net.minecraft.nbt.DoubleTag.valueOf(clamp.vMin()));
@@ -395,9 +422,12 @@ public sealed interface Value permits Value.Num, Value.Bool, Value.Str, Value.Se
         }
     }
 
-    /** 数字转显示文本：整数不带小数点。 */
+    /** 数字转显示文本：整数不带小数点，无限大显示为 ∞。 */
     static String formatNumber(double v) {
-        return v == Math.rint(v) && !Double.isInfinite(v) ? Long.toString((long) v) : Double.toString(v);
+        if (Double.isInfinite(v)) {
+            return v < 0 ? "-∞" : "∞";
+        }
+        return v == Math.rint(v) ? Long.toString((long) v) : Double.toString(v);
     }
 
     static Value readOptional(CompoundTag tag, String key) {

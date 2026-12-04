@@ -169,6 +169,27 @@ final class SubLevelBridge {
     }
 
     /**
+     * 世界方向 → 结构局部方向（只旋转、不平移）；方块不在结构里时原样返回。
+     * <p>
+     * 瞄准方向在结构旋转后与方块坐标系不再一致，必须连同旋转一起换算。
+     */
+    static Vec3 toLocalDirection(Level level, BlockPos pos, Vec3 direction) {
+        if (direction == null) {
+            return null;
+        }
+        Devices.DeviceLocation local = locateLocal(level, pos);
+        if (local == null || local.subLevelId() == null) {
+            return direction;
+        }
+        dev.ryanhcode.sable.api.sublevel.SubLevelContainer container = container(level);
+        if (container == null) {
+            return direction;
+        }
+        dev.ryanhcode.sable.sublevel.SubLevel sub = container.getSubLevel(local.subLevelId());
+        return sub == null ? direction : sub.logicalPose().transformNormalInverse(direction).normalize();
+    }
+
+    /**
      * 主世界坐标 → 结构局部（存储区）坐标；结构不存在时原样返回。
      * <p>
      * 结构内的方块实体仍以存储区坐标为准，瞄准这类方块时目标点也要换算到同一坐标系，

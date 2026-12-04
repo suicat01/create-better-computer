@@ -43,6 +43,20 @@ public final class CannonMountCompat {
         }
     }
 
+    /**
+     * 让炮座按结构局部空间里的方向瞄准。
+     * <p>
+     * 弹道解算得到的是世界方向，调用前先用
+     * {@link com.mcl.cbtc.device.Devices#toLocalDirection} 换算到炮座所在结构的局部坐标系。
+     */
+    public static void aimDirection(BlockEntity be, Vec3 localDirection) {
+        if (be instanceof SmartCannonMountBlockEntity mount) {
+            mount.cbtc$aimDirection(localDirection);
+        } else if (be instanceof SmartFixedCannonMountBlockEntity mount) {
+            mount.cbtc$aimDirection(localDirection);
+        }
+    }
+
     /** 炮座内可用的炮弹总数。 */
     public static int ammo(BlockEntity be) {
         if (be instanceof SmartCannonMountBlockEntity mount) {

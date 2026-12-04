@@ -66,10 +66,12 @@ public class ComputerHelpScreen extends Screen {
             {"cbtc.help.guide.broadcast"},
             {"cbtc.help.guide.broadcast1"},
             {"cbtc.help.guide.broadcast2"},
+            {"cbtc.help.guide.broadcast3"},
             {"cbtc.help.guide.redstone"},
             {"cbtc.help.guide.redstone1"},
             {"cbtc.help.guide.redstone2"},
             {"cbtc.help.guide.redstone3"},
+            {"cbtc.help.guide.redstone4"},
             {"cbtc.help.guide.lan"},
             {"cbtc.help.guide.lan1"},
             {"cbtc.help.guide.net"},
@@ -82,6 +84,10 @@ public class ComputerHelpScreen extends Screen {
             {"cbtc.help.guide.sound1"},
             {"cbtc.help.guide.sound2"},
             {"cbtc.help.guide.sound3"},
+            {"cbtc.help.guide.fire"},
+            {"cbtc.help.guide.fire1"},
+            {"cbtc.help.guide.fire2"},
+            {"cbtc.help.guide.fire3"},
             {"cbtc.help.guide.aero"},
             {"cbtc.help.guide.aero1"},
             {"cbtc.help.guide.aero2"},
@@ -327,7 +333,8 @@ public class ComputerHelpScreen extends Screen {
                 || key.endsWith(".ctrl") || key.endsWith(".data") || key.endsWith(".math")
                 || key.endsWith(".seq") || key.endsWith(".angle") || key.endsWith(".broadcast")
                 || key.endsWith(".redstone") || key.endsWith(".lan") || key.endsWith(".net")
-                || key.endsWith(".display") || key.endsWith(".sound") || key.endsWith(".aero")
+                || key.endsWith(".display") || key.endsWith(".sound") || key.endsWith(".fire")
+                || key.endsWith(".aero")
                 || key.endsWith(".logistics") || key.endsWith(".expander")
                 || key.endsWith(".computer") || key.endsWith(".types")
                 || key.endsWith(".bind") || key.endsWith(".modules");

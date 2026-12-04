@@ -39,6 +39,27 @@ public class SmartCannonMountBlockEntity extends CannonMountBlockEntity {
         sendData();
     }
 
+    /**
+     * 火控单位：按结构局部空间里的方向瞄准。
+     * <p>
+     * 弹道解算得到的是世界方向，炮座在物理结构上时方向要连旋转一起换算到局部，
+     * 再直接写偏航 / 俯仰角，避免绕目标点换算带来的误差。
+     */
+    public void cbtc$aimDirection(Vec3 localDirection) {
+        if (getContraption() == null || localDirection == null || getLevel() == null) {
+            return;
+        }
+        double horizontal = Math.sqrt(localDirection.x * localDirection.x
+                + localDirection.z * localDirection.z);
+        if (horizontal < 1.0E-6D && Math.abs(localDirection.y) < 1.0E-6D) {
+            return;
+        }
+        setYaw((float) (Mth.atan2(-localDirection.x, localDirection.z) * (180.0D / Math.PI)));
+        setPitch((float) (Mth.atan2(localDirection.y, horizontal) * (180.0D / Math.PI)));
+        applyRotation();
+        sendData();
+    }
+
     /** 火控单位：炮内可用炮弹数。 */
     public int cbtc$ammo() {
         IItemHandler handler = getItemHandler(Direction.UP);

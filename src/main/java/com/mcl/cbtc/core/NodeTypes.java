@@ -86,6 +86,10 @@ public final class NodeTypes {
     public static final NodeType CONST_NUMBER = add("const_number", NodeCategory.DATA,
             List.of(), List.of(new NodeType.Port("value", PortKind.NUMBER)), List.of("value"), List.of("0"));
 
+    /** 无限大：可嵌入任意数学输入框，参与任何运算的结果仍然是无限大。 */
+    public static final NodeType CONST_INFINITY = add("const_infinity", NodeCategory.DATA,
+            List.of(), List.of(new NodeType.Port("value", PortKind.NUMBER)), List.of(), List.of());
+
     /** 设置变量：把 value 写进名字为 name 的变量。变量属于这台电脑，同机所有积木共用。 */
     public static final NodeType VAR_SET = add("var_set", NodeCategory.DATA,
             List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("value", PortKind.ANY)),
@@ -272,6 +276,16 @@ public final class NodeTypes {
     public static final NodeType SIGHT_CROSSHAIR = add("sight_crosshair", NodeCategory.AERO,
             List.of(), List.of(new NodeType.Port("value", PortKind.TARGET)),
             List.of("sight"), List.of(""));
+
+    /**
+     * 瞄准目标：指定火控单位当前炮弹的预测落点。
+     * <p>
+     * 只对 CBC 智能炮座有效。另一门火炮瞄准这个点时，只要两门炮的炮弹与装药相同，
+     * 落点就会与那门炮一致。
+     */
+    public static final NodeType SENTRY_IMPACT_TARGET = add("sentry_impact_target", NodeCategory.AERO,
+            List.of(), List.of(new NodeType.Port("value", PortKind.TARGET)),
+            List.of("sentry"), List.of(""));
 
     /**
      * 瞄准目标：直接写水平/垂直角度。
@@ -508,12 +522,12 @@ public final class NodeTypes {
             List.of(new NodeType.Port("a", PortKind.BOOL), new NodeType.Port("b", PortKind.BOOL)),
             List.of(new NodeType.Port("value", PortKind.BOOL)), List.of("op"), List.of("and"));
 
-    /** 估读：把数值四舍五入到指定小数位数，产出数值。 */
+    /** 估读：把数值按指定方式（四舍五入 / 向上取整 / 向下取整）保留到指定小数位，产出数值。 */
     public static final NodeType MATH_ROUND = add("math_round", NodeCategory.DATA,
             List.of(new NodeType.Port("value", PortKind.NUMBER),
                     new NodeType.Port("digits", PortKind.NUMBER)),
             List.of(new NodeType.Port("value", PortKind.NUMBER)),
-            List.of("value", "digits"), List.of("0", "2"));
+            List.of("value", "digits", "mode"), List.of("0", "2", "round"));
 
     /** 绝对值：数值的绝对值，产出数值。 */
     public static final NodeType MATH_ABS = add("math_abs", NodeCategory.DATA,
@@ -836,31 +850,38 @@ public final class NodeTypes {
             List.of("channel", "channel2", "op", "strength"),
             List.of("minecraft:redstone", "minecraft:redstone", ">=", "1"));
 
-    /** 发送频道信号：执行到的这一 tick 亮起，下一 tick 没再执行就熄灭（按住即持续发信）。 */
+    /**
+     * 发送频道信号：向频道写入一次状态并保持。
+     * <p>
+     * 强度 0 表示关闭频道；否则信号保持「持续时间」后自动归 0（不填按 1 刻）。
+     * 同一频道以最后一次写入为准，其他电脑可以覆盖或关掉它。
+     */
     public static final NodeType REDSTONE_SEND = add("redstone_send", NodeCategory.REDSTONE,
             List.of(new NodeType.Port("exec", PortKind.FLOW),
-                    new NodeType.Port("strength", PortKind.NUMBER)),
+                    new NodeType.Port("strength", PortKind.NUMBER),
+                    new NodeType.Port("duration", PortKind.NUMBER)),
             List.of(new NodeType.Port("exec", PortKind.FLOW)),
-            List.of("channel", "channel2", "strength"),
-            List.of("minecraft:redstone", "minecraft:redstone", "15"));
+            List.of("channel", "channel2", "strength", "duration"),
+            List.of("minecraft:redstone", "minecraft:redstone", "15", ""));
 
     /**
-     * 线缆发信：通过拓展器上的线缆向指定序列号（1~64）发信号。
-     * 同样执行到的这一 tick 亮起，下一 tick 没再执行就熄灭。
+     * 发送线缆信号：通过拓展器上的线缆向指定序列号（1~64）写入一次状态并保持。
+     * <p>
+     * 强度 0 表示关闭；否则信号保持「持续时间」后自动归 0（不填按 1 刻）。
      */
     public static final NodeType CABLE_SEND = add("cable_send", NodeCategory.REDSTONE,
             List.of(new NodeType.Port("exec", PortKind.FLOW),
                     new NodeType.Port("serial", PortKind.NUMBER),
-                    new NodeType.Port("strength", PortKind.NUMBER)),
+                    new NodeType.Port("strength", PortKind.NUMBER),
+                    new NodeType.Port("duration", PortKind.NUMBER)),
             List.of(new NodeType.Port("exec", PortKind.FLOW)),
-            List.of("serial", "strength"),
-            List.of("1", "15"));
+            List.of("serial", "strength", "duration"),
+            List.of("1", "15", ""));
 
     /**
-     * 无线红石开关：把一组无线频率持续置为开/关。
+     * 旧版「无线红石开关」：仅为旧存档保留，不再出现在积木栏。
      * <p>
-     * 与「发送频道信号」不同，它不是一次性脉冲：执行一次后电脑会一直保持这组频率的通断，
-     * 直到同一条积木把它关掉（或电脑关机）。
+     * 新程序请使用合并后的「发送频道信号」；旧积木仍按原行为持续保持通断。
      */
     public static final NodeType WIRELESS_SWITCH = add("wireless_switch", NodeCategory.REDSTONE,
             List.of(new NodeType.Port("exec", PortKind.FLOW)),
@@ -869,9 +890,9 @@ public final class NodeTypes {
             List.of("minecraft:redstone", "minecraft:redstone", "on"));
 
     /**
-     * 线缆开关：把一根线缆序列号持续置为开/关。
+     * 旧版「线缆开关」：仅为旧存档保留，不再出现在积木栏。
      * <p>
-     * 与「发送线缆信号」的一次性脉冲区分开，执行一次后由电脑每刻保持。
+     * 新程序请使用合并后的「发送线缆信号」；旧积木仍按原行为持续保持通断。
      */
     public static final NodeType CABLE_SWITCH = add("cable_switch", NodeCategory.REDSTONE,
             List.of(new NodeType.Port("exec", PortKind.FLOW)),

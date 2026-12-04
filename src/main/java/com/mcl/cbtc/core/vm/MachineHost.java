@@ -6,6 +6,9 @@ import com.mcl.cbtc.core.Value;
  * 虚拟机对外部世界的接口。核心执行器只依赖这个抽象，因此与机械动力/航空学解耦。
  */
 public interface MachineHost {
+    /** 持续时间取该值表示永久保持（嵌入 ∞ 积木时）。 */
+    int INFINITE_DURATION = Integer.MAX_VALUE;
+
     /** 写红石链接频道强度（0-15）。 */
     void setLinkStrength(int strength);
 
@@ -65,14 +68,20 @@ public interface MachineHost {
 
     boolean writeWirelessDisplay(String id, int line, String text);
 
-    /** 切换到指定双物品频率并发信。信号只在积木被执行的那一 tick 有效，之后不再执行即熄灭。 */
-    void sendWirelessRedstone(String first, String second, int strength);
+    /**
+     * 向指定双物品频率写入信号并保持一段时间。
+     * <p>
+     * 强度 0 表示关闭频道；否则信号保持 {@code durationTicks} 刻后自动归 0。
+     * 同一频道以最后一次写入为准，其他电脑之前的写入会被自动让出。
+     */
+    void sendWirelessRedstone(String first, String second, int strength, int durationTicks);
 
     /**
-     * 通过线缆向拓展器的指定序列号（1~64）发信。
-     * 同样只在积木被执行的那一 tick 有效，不再执行就熄灭。
+     * 通过线缆向拓展器的指定序列号（1~64）写入信号并保持一段时间。
+     * <p>
+     * 强度 0 表示关闭；否则信号保持 {@code durationTicks} 刻后自动归 0。
      */
-    void sendCableSignal(int serial, int strength);
+    void sendCableSignal(int serial, int strength, int durationTicks);
 
     /**
      * 读取导航台的坐标或距离。key 取 x / z / target_x / target_z / distance。
@@ -152,15 +161,11 @@ public interface MachineHost {
     default void sentryFire(String sentryDeviceId) {
     }
 
-    /**
-     * 无线红石开关：把一组频率持续置为开/关。
-     * <p>
-     * 与一次性发信不同，开状态会每刻重发，直到同一条积木把它关掉。
-     */
+    /** 旧版「无线红石开关」（已并入发送频道信号，仅为旧存档保留）。 */
     default void setWirelessRedstoneSwitch(String first, String second, boolean on) {
     }
 
-    /** 线缆开关：把指定序列号持续置为开/关；关掉时立即把该序列号写回 0。 */
+    /** 旧版「线缆开关」（已并入发送线缆信号，仅为旧存档保留）。 */
     default void setCableSignalSwitch(int serial, boolean on) {
     }
 

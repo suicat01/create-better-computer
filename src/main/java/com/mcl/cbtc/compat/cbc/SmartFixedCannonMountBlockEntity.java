@@ -43,6 +43,25 @@ public class SmartFixedCannonMountBlockEntity extends FixedCannonMountBlockEntit
                 Math.round(relativeYaw));
     }
 
+    /** 火控单位：按结构局部空间里的方向瞄准；固定炮座的滚轮会自动夹到允许范围。 */
+    public void cbtc$aimDirection(Vec3 localDirection) {
+        if (mountedContraption == null || localDirection == null) {
+            return;
+        }
+        double horizontal = Math.sqrt(localDirection.x * localDirection.x
+                + localDirection.z * localDirection.z);
+        if (horizontal < 1.0E-6D && Math.abs(localDirection.y) < 1.0E-6D) {
+            return;
+        }
+        float yaw = (float) (Mth.atan2(-localDirection.x, localDirection.z) * (180.0D / Math.PI));
+        float pitch = (float) (Mth.atan2(localDirection.y, horizontal) * (180.0D / Math.PI));
+        float relativeYaw = Mth.wrapDegrees(yaw - getContraptionDirection().toYRot());
+        cbtc$setSlot(FixedCannonMountBlockEntity.FixedCannonMountScrollValueBehaviour.PITCH_TYPE,
+                Math.round(pitch));
+        cbtc$setSlot(FixedCannonMountBlockEntity.FixedCannonMountScrollValueBehaviour.YAW_TYPE,
+                Math.round(relativeYaw));
+    }
+
     private void cbtc$setSlot(
             com.simibubi.create.foundation.blockEntity.behaviour.BehaviourType<FixedCannonMountBlockEntity.FixedCannonMountScrollValueBehaviour> type,
             int value) {

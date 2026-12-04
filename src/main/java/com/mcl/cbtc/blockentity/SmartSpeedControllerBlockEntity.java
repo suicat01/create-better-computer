@@ -179,11 +179,13 @@ public class SmartSpeedControllerBlockEntity extends SplitShaftBlockEntity imple
 
         @Override
         protected boolean isSideActive(BlockState state, Direction direction) {
-            if (direction.getAxis().isVertical()) {
+            Direction.Axis axis = state.getValue(
+                    com.mcl.cbtc.block.SmartSpeedControllerBlock.AXIS);
+            if (direction.getAxis() == axis) {
                 return false;
             }
-            return direction.getAxis() != state.getValue(
-                    com.mcl.cbtc.block.SmartSpeedControllerBlock.HORIZONTAL_AXIS);
+            // 水平摆放：拉条只出现在水平侧面；竖直摆放：出现在四个水平面
+            return axis.isVertical() || !direction.getAxis().isVertical();
         }
 
         @Override

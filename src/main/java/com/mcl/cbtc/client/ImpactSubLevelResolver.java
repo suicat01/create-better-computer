@@ -3,12 +3,14 @@ package com.mcl.cbtc.client;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.companion.math.Pose3d;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
+import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.plot.LevelPlot;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * 把结构局部的落点按当前结构姿态插值到主世界坐标。
@@ -96,7 +98,10 @@ final class ImpactSubLevelResolver {
         if (sub == null) {
             return mark;
         }
-        Pose3d pose = sub.lastPose().lerp(sub.logicalPose(), partialTick, new Pose3d());
+        // 优先用客户端渲染姿态，标记才能和结构实际画出来的位置完全重合
+        Pose3dc pose = sub instanceof ClientSubLevel client
+                ? client.renderPose(partialTick)
+                : sub.lastPose().lerp(sub.logicalPose(), partialTick, new Pose3d());
         Vec3 point = pose.transformPosition(mark.localPoint());
         Vec3 normal = pose.transformNormal(mark.localNormal()).normalize();
         Vec3 direction = pose.transformNormal(mark.localDirection()).normalize();

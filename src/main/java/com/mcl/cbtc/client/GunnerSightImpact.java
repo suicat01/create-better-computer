@@ -81,6 +81,12 @@ public final class GunnerSightImpact {
         if (hit == null) {
             return null;
         }
+        // 弹道模拟已经直接命中物理结构时，局部坐标由它给出，不必再按世界落点反查
+        if (hit.subLevelId() != null && hit.localPoint() != null
+                && hit.localNormal() != null && hit.localDirection() != null) {
+            return new Mark(hit.point(), hit.normal(), hit.direction(), hit.ticks(),
+                    hit.subLevelId(), hit.localPoint(), hit.localNormal(), hit.localDirection());
+        }
         if (ModList.get().isLoaded("sable")) {
             try {
                 return ImpactSubLevelResolver.attach(minecraft, hit.point(), hit.normal(),

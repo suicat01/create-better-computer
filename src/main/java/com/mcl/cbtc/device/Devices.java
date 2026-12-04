@@ -848,6 +848,17 @@ public final class Devices {
     }
 
     /**
+     * 把世界方向换算成方块所在物理结构的局部方向（只旋转、不平移）。
+     * 方块不在结构里时原样返回。
+     */
+    public static Vec3 toLocalDirection(Level level, BlockPos pos, Vec3 worldDirection) {
+        if (!DeviceAccess.hasSable() || level == null || worldDirection == null) {
+            return worldDirection;
+        }
+        return SubLevelBridge.toLocalDirection(level, pos, worldDirection);
+    }
+
+    /**
      * 把一条存储定位解析成主世界坐标：
      * 有结构 UUID 就直接投影；UUID 缺失（旧存档只写了结构内坐标）时先按存储区归属，
      * 再按锚点挑最近的子世界；坐标本来就是主世界坐标时直接返回方块中心。
