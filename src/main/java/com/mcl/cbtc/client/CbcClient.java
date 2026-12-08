@@ -20,6 +20,8 @@ public class CbcClient {
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         // 思索（Ponder）教程：CB电脑
         net.createmod.ponder.foundation.PonderIndex.addPlugin(new com.mcl.cbtc.client.ponder.CbcPonderPlugin());
+        // 后台解压原生 FFmpeg：避免第一次播放屏幕视频时黑屏等待
+        com.mcl.cbtc.client.media.FfmpegVideoSource.preload();
         // 网络歌曲状态上报：歌曲只在客户端存在，需要定时推给服务端
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.register(
                 com.mcl.cbtc.integration.netmusic.MusicReporter.class);

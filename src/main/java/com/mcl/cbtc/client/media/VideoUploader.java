@@ -21,13 +21,12 @@ import org.jetbrains.annotations.Nullable;
  * 客户端视频上传器。
  * <p>
  * 界面转码出 .cbs 后调用 {@link #begin}，服务端回 uploadId 后由 tick 驱动读取分片；
- * 每刻只发两片，避免一次灌满连接把游戏卡住。上传结束时发送完成包，
- * 由服务端校验 SHA-1 并落盘。
+ * 每刻发送多片，兼顾速度与主线程占用（64 MB 级文件也能在数秒内传完）。
  */
 @EventBusSubscriber(modid = "cbtc", value = Dist.CLIENT)
 public final class VideoUploader {
     /** 每刻发送的分片数。 */
-    private static final int CHUNKS_PER_TICK = 2;
+    private static final int CHUNKS_PER_TICK = 8;
 
     public interface Listener {
         void onUploadStarted(int totalChunks);

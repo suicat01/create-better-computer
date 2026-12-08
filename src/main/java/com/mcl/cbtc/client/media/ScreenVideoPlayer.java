@@ -88,6 +88,8 @@ public final class ScreenVideoPlayer implements AutoCloseable {
     /** 帧混合复用的画布，避免每帧分配大图片。 */
     private BufferedImage blendImage;
     private boolean failedOnce;
+    /** 是否已经打印过首帧日志，用来确认屏幕确实解码出了画面。 */
+    private boolean firstFrameLogged;
 
     public ScreenVideoPlayer(Path file, String format) {
         this.file = file;
@@ -492,6 +494,11 @@ public final class ScreenVideoPlayer implements AutoCloseable {
             writePixels(image, pixels, width, height);
             texture.setPixels(pixels);
             texture.upload();
+            if (!firstFrameLogged) {
+                firstFrameLogged = true;
+                CreateBetterComputer.LOGGER.info("[CB屏幕] 首帧已解码 {}x{}：{}", width, height,
+                        file.getFileName());
+            }
         } finally {
             pixels.close();
         }

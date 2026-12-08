@@ -6,10 +6,10 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** 上传分片；单包体建议 24 KiB，index 必须严格递增。 */
+/** 上传分片；单包体最大 64 KiB，index 必须严格递增。 */
 public record ScreenVideoUploadChunkPayload(UUID uploadId, int index, byte[] data)
         implements CustomPacketPayload {
-    public static final int MAX_CHUNK = 24 * 1024;
+    public static final int MAX_CHUNK = 64 * 1024;
     public static final Type<ScreenVideoUploadChunkPayload> TYPE =
             new Type<>(CreateBetterComputer.asResource("screen_video_upload_chunk"));
 

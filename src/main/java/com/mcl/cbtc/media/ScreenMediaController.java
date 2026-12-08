@@ -105,6 +105,11 @@ public final class ScreenMediaController {
             existing.audioRange = media.audioRange;
             existing.audioVolume = media.audioVolume;
             existing.playbackSpeed = media.playbackSpeed;
+            // 兼容旧存档：老逻辑放置的视频 playing=false，会一直停在第一帧。
+            // 重新放置时若它还停在 0 秒且未播完，就补上播放；已暂停/已播完的保持原状。
+            if (!existing.playing && !existing.finished && existing.position <= 1.0E-4D) {
+                existing.playing = true;
+            }
         } else {
             screen.media().removeIf(item -> item.number.equals(media.number));
             screen.media().add(media.copy());
@@ -924,6 +929,10 @@ public final class ScreenMediaController {
         media.layer = (int) values[4];
         media.forceFill = values[7] >= 0.5D;
         media.audioDevice = audioDevice == null ? "" : audioDevice;
+        // 新放置的视频默认从 0 秒开始播放；否则 playing=false 会让服务端进度不推进，
+        // 屏幕会一直停在第一帧（重复放置同一段视频时 place() 会保留原播放状态，不会重头播）。
+        media.playing = true;
+        media.position = 0.0D;
         return media;
     }
 }

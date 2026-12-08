@@ -2,8 +2,10 @@ package com.mcl.cbtc.client.media;
 
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
+import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import org.bytedeco.ffmpeg.global.avutil;
+import org.bytedeco.javacpp.Loader;
 import org.bytedeco.javacv.FFmpegFrameGrabber;
 import org.bytedeco.javacv.Frame;
 import org.bytedeco.javacv.Java2DFrameConverter;
@@ -17,9 +19,13 @@ import org.bytedeco.javacv.Java2DFrameConverter;
  * <p>
  * 原生库只打包了 Windows x64；其他平台加载失败时由调用方回退到 jcodec。
  */
-final class FfmpegVideoSource implements AutoCloseable {
+public final class FfmpegVideoSource implements AutoCloseable {
+    private static final boolean WINDOWS =
+            System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+
     static {
-        // JavaCPP 会把 dll 解压到缓存目录；默认系统 Temp 在部分环境不可写
+        // JavaCPP 会把 dll 解压到缓存目录；默认系统 Temp 在部分环境不可写。
+        // 这里只设置属性，不在类初始化时解压原生库，避免阻塞调用线程。
         if (System.getProperty("org.bytedeco.javacpp.cachedir") == null) {
             try {
                 System.setProperty("org.bytedeco.javacpp.cachedir",
@@ -27,11 +33,35 @@ final class FfmpegVideoSource implements AutoCloseable {
             } catch (Throwable ignored) {
             }
         }
-        try {
-            // 默认 FFmpeg 会把输入信息打到 stderr，游戏日志里没必要保留
-            avutil.av_log_set_level(avutil.AV_LOG_ERROR);
-        } catch (Throwable ignored) {
+    }
+
+    /**
+     * 客户端启动时在后台预热原生库。
+     * <p>
+     * 首次播放视频时，JavaCPP 要从模组 jar 里解压约 100 MB 的 dll。如果在解码线程里做，
+     * 第一段视频会黑屏好几秒，看起来像「无法播放」。提前在后台解压好，首次播放即可出画面。
+     */
+    public static void preload() {
+        if (!WINDOWS) {
+            return;
         }
+        Thread thread = new Thread(() -> {
+            try {
+                Loader.load(org.bytedeco.ffmpeg.global.avutil.class);
+                Loader.load(org.bytedeco.ffmpeg.global.avcodec.class);
+                Loader.load(org.bytedeco.ffmpeg.global.avformat.class);
+                Loader.load(org.bytedeco.ffmpeg.global.avdevice.class);
+                Loader.load(org.bytedeco.ffmpeg.global.avfilter.class);
+                Loader.load(org.bytedeco.ffmpeg.global.swscale.class);
+                Loader.load(org.bytedeco.ffmpeg.global.swresample.class);
+                // 默认 FFmpeg 会把输入信息打到 stderr，游戏日志里没必要保留
+                avutil.av_log_set_level(avutil.AV_LOG_ERROR);
+            } catch (Throwable ignored) {
+            }
+        }, "cbtc-ffmpeg-preload");
+        thread.setDaemon(true);
+        thread.setPriority(Thread.MIN_PRIORITY);
+        thread.start();
     }
 
     private final Path file;
@@ -46,6 +76,10 @@ final class FfmpegVideoSource implements AutoCloseable {
     }
 
     private void open() throws Exception {
+        try {
+            avutil.av_log_set_level(avutil.AV_LOG_ERROR);
+        } catch (Throwable ignored) {
+        }
         grabber = new FFmpegFrameGrabber(file.toFile());
         grabber.setVideoOption("threads", "0");
         grabber.setPixelFormat(avutil.AV_PIX_FMT_BGR24);

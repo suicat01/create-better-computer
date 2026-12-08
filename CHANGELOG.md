@@ -1,5 +1,37 @@
 # 更新日志
 
+## 1.1.4.1
+
+> 修复版（Patch）：修复 CB屏幕 视频放置后卡在第一帧、保存到硬盘过慢，以及首次播放黑屏等待。
+
+### 修复
+
+- **CB屏幕视频卡在第一帧**：放置的视频没有自动播放（`playing` 一直为 false，服务端进度不推进），屏幕只显示第一帧。现在新放置的视频会从 0 秒自动播放；旧存档里停在 0 秒、未播完的视频在重新放置时也会自动开始。
+- **保存到硬盘过慢**：视频上传从每刻 2 片 × 24 KB 提升到 8 片 × 64 KB（约 1 MB/s → 约 10 MB/s），几十 MB 的视频保存从二十多秒缩短到几秒。
+
+### 优化
+
+- **首次播放不再黑屏等待**：客户端启动时在后台预解压约 100 MB 的 FFmpeg 原生库，首次在屏幕播放视频即可立即出画面。
+- 新增 `[CB屏幕] 首帧已解码` 日志，方便确认屏幕是否真正出画。
+
+---
+
+## 1.1.4.1 (English)
+
+> Patch release: fixes CB Screen videos stuck on the first frame, slow saving to the hard drive, and the black-screen wait on first playback.
+
+### Fixed
+
+- **CB Screen video stuck on the first frame**: a placed video never auto-played (`playing` stayed false, so server-side progress never advanced) and the screen showed only frame 0. Newly placed videos now start playing from 0s; videos saved in older worlds that are paused at 0s and not finished also start when placed again.
+- **Slow saving to the hard drive**: the upload rate went from 2 × 24 KB to 8 × 64 KB per tick (about 1 MB/s → about 10 MB/s), cutting the save of a tens-of-MB video from 20+ seconds to a few seconds.
+
+### Improved
+
+- **No more black-screen wait on first playback**: the client pre-extracts the ~100 MB FFmpeg native libraries in the background at startup, so the first video on a screen shows immediately.
+- Added a `[CB屏幕] 首帧已解码` log line to confirm the screen actually renders.
+
+---
+
 ## 1.1.4
 
 > 正式版（Release）：新增 CB屏幕 与 旅行者实时摄像头、重启 / 关机积木与信号强度积木，配套思索教程与物品简介；硬盘新增视频库；补齐两件方块的配方。
