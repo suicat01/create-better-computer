@@ -25,6 +25,9 @@ public final class CableCompat {
         void setSignal(Level level, BlockPos pos, String channel, int strength);
 
         void clearSignals(Level level, BlockPos pos);
+
+        /** 读取该格在指定频道上当前写出的信号强度；没有信号返回 0。 */
+        int getSignal(Level level, BlockPos pos, String channel);
     }
 
     private CableCompat() {
@@ -77,6 +80,16 @@ public final class CableCompat {
         }
         int channel = Math.max(1, Math.min(CHANNELS, serial));
         target.setSignal(level, pos, Integer.toString(channel), Math.max(0, Math.min(15, strength)));
+    }
+
+    /** 读取某格拓展器指定序列号上当前写出的信号强度（0~15）。 */
+    public static int getSignal(Level level, BlockPos pos, int serial) {
+        Bridge target = bridge();
+        if (target == null || level == null || pos == null) {
+            return 0;
+        }
+        int channel = Math.max(1, Math.min(CHANNELS, serial));
+        return Math.max(0, Math.min(15, target.getSignal(level, pos, Integer.toString(channel))));
     }
 
     /** 清掉某格拓展器写入过的全部线缆信号。 */

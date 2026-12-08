@@ -16,4 +16,13 @@ public final class DriveByWireBridge implements CableCompat.Bridge {
     public void clearSignals(Level level, BlockPos pos) {
         ControllerSignalStore.clear(level, pos);
     }
+
+    @Override
+    public int getSignal(Level level, BlockPos pos, String channel) {
+        if (level == null || pos == null) {
+            return 0;
+        }
+        Integer value = ControllerSignalStore.getSignals(level, pos).get(channel);
+        return value == null ? 0 : Math.max(0, Math.min(15, value));
+    }
 }

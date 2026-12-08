@@ -58,6 +58,13 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
 
     /** 是否已开机。关机时虚拟机不推进，屏幕显示关闭贴图。 */
     private boolean powered;
+    /**
+     * 积木请求的电源操作：0=无，1=关机，2=重启。
+     * <p>
+     * 必须等虚拟机 tick 结束后再执行：关机/重启会清空执行流，
+     * 在执行流遍历过程中清空会触发 ConcurrentModificationException。
+     */
+    private int pendingPowerAction;
     /** 计算机名字，放置时由玩家指定，用作聊天输出前缀。 */
     private String name = "CB电脑";
 
@@ -92,6 +99,9 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
     /** 服务端已加载的全部电脑，用于让同一频道的最后一次写入接管（旧持有者自动让出）。 */
     private static final java.util.Set<CBComputerBlockEntity> LOADED_COMPUTERS =
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    /** 防止移动结构反复 onLoad 时每刻重跑 on_run，导致屏幕媒体不断重建、区块反复标脏。 */
+    private static final java.util.Map<String, Long> LAST_PROGRAM_START =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     /** 一组保持中的无线信号：强度会在保持时间内持续写给频道。 */
     private record WirelessHold(ItemStack first, ItemStack second, int strength, long expireTick) {
@@ -241,8 +251,12 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
             lastWirelessReceivedByChannel.clear();
             lastWirelessReceivedByChannel.putAll(wirelessReceivedByChannel);
             vm.tick(serverLevel.getGameTime());
-            // 火控击杀任务独立于积木执行流运行，每刻推进一次
-            tickKillJob();
+            // 关机/重启积木在本刻执行流跑完后再生效
+            applyPendingPowerAction();
+            if (powered) {
+                // 火控击杀任务独立于积木执行流运行，每刻推进一次
+                tickKillJob();
+            }
         }
         // 保持中的无线信号：到期自动关闭，关机时全部清零
         tickWirelessHolds();
@@ -292,6 +306,8 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
             }
         } else {
             vm.reset();
+            // 关机时屏幕上的视频与音轨一起停住，避免电脑关了还在响
+            stopScreenMedia();
             // 关机时火控击杀任务一并结束，避免重新开机后继续抢占瞄准/开火
             killJob = null;
             leaveLan();
@@ -305,6 +321,51 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
 
     public boolean isPowered() {
         return powered;
+    }
+
+    @Override
+    public void shutdownComputer() {
+        pendingPowerAction = 1;
+    }
+
+    @Override
+    public void restartComputer() {
+        pendingPowerAction = 2;
+    }
+
+    /** 处理积木请求的电源操作；在虚拟机 tick 结束后调用。 */
+    private void applyPendingPowerAction() {
+        int action = pendingPowerAction;
+        pendingPowerAction = 0;
+        if (action == 1) {
+            if (powered) {
+                togglePower();
+            }
+        } else if (action == 2) {
+            if (powered) {
+                restartNow();
+            }
+        }
+    }
+
+    /** 立即重启：清空执行流与运行状态，重新触发启动/运行时积木。 */
+    private void restartNow() {
+        lastVmError = "";
+        CreateBetterComputer.LOGGER.info("[{}] 重启，节点 {} 个 {}", name, program.nodes().size(),
+                worldPosition.toShortString());
+        // 与关机一致：屏幕媒体、火控任务、网络连接与歌曲全部结束，再从头开始
+        stopScreenMedia();
+        killJob = null;
+        leaveLan();
+        leaveInternet();
+        stopMusic();
+        vm.setProgram(program);
+        if (level != null) {
+            level.playSound(null, worldPosition, SoundEvents.NOTE_BLOCK_PLING.value(),
+                    SoundSource.BLOCKS, 0.7F, 1.4F);
+        }
+        updateRunningState();
+        setChanged();
     }
 
     /** 把 blockstate 上的 running / frame 同步到实际状态。running 只表示开关机，与是否有程序无关。 */
@@ -662,8 +723,12 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         if (!allowSoundSend()) {
             return;
         }
+        // 瞄准组件作为"只给佩戴者听"的音响
+        com.mcl.cbtc.item.DeviceModuleItem.Device sightSpeaker = boundDevices().get(device);
+        boolean sightAudio = sightSpeaker != null
+                && sightSpeaker.kind() == com.mcl.cbtc.device.DeviceKind.GUNNER_SIGHT;
         // 指定发声外设已经不在了就别退回电脑播放，避免"拆掉音响还在响"
-        if (!isSelfSoundDevice(device) && speakerAt(device) == null) {
+        if (!isSelfSoundDevice(device) && !sightAudio && speakerAt(device) == null) {
             return;
         }
         // 目前只有"此电脑"能发声；接入音响等外设后在这里按 device 换成外设坐标
@@ -675,6 +740,17 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         if (id == null || !serverLevel.getServer().registryAccess()
                 .registryOrThrow(net.minecraft.core.registries.Registries.SOUND_EVENT).containsKey(id)) {
             CreateBetterComputer.LOGGER.warn("[{}] 未知音效 id：{}", name, soundId);
+            return;
+        }
+        float safeVolume = (float) Math.max(0, Math.min(1, volume));
+        if (sightAudio) {
+            // 只发给佩戴者，范围 0 表示不按距离衰减
+            net.minecraft.server.level.ServerPlayer wearer = findSightWearer(serverLevel, sightSpeaker.id());
+            if (wearer != null) {
+                net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(wearer,
+                        new com.mcl.cbtc.network.SoundPlayPayload(wearer.blockPosition(), id.toString(),
+                                safeVolume, 0));
+            }
             return;
         }
         // 按范围挑选接收者：范围内的客户端自己播放，能看到复述/音量设置生效
@@ -987,6 +1063,17 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
         }
+        // 瞄准组件只停佩戴者本机的声音
+        com.mcl.cbtc.item.DeviceModuleItem.Device sight = boundDevices().get(device);
+        if (sight != null && sight.kind() == com.mcl.cbtc.device.DeviceKind.GUNNER_SIGHT) {
+            net.minecraft.server.level.ServerPlayer wearer = findSightWearer(serverLevel, sight.id());
+            if (wearer != null) {
+                net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(wearer,
+                        new com.mcl.cbtc.network.SoundPlayPayload(wearer.blockPosition(),
+                                com.mcl.cbtc.network.SoundPlayPayload.STOP_SOUND, 1.0F, 0));
+            }
+            return;
+        }
         // "停止声音"也停掉本机正在放的网络歌曲，避免歌一直响下去
         if (isSelfSoundDevice(device)
                 || musicSourceKey.equals(MusicStateStore.sourceKey(soundSourcePos(device)))) {
@@ -1017,7 +1104,13 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
             return null;
         }
         for (var direction : net.minecraft.core.Direction.values()) {
-            if (level.getBlockEntity(worldPosition.relative(direction)) instanceof ExpanderBlockEntity expander
+            net.minecraft.core.BlockPos pos = worldPosition.relative(direction);
+            // 不能对未加载的相邻区块调用 getBlockEntity：那会同步加载区块。
+            // 保存世界时区块正在批量卸载，这里触发加载会让卸载流程反复读盘、永远结束不了。
+            if (!level.isLoaded(pos)) {
+                continue;
+            }
+            if (level.getBlockEntity(pos) instanceof ExpanderBlockEntity expander
                     && expander.isAttached()) {
                 return expander;
             }
@@ -1975,6 +2068,33 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
                 com.mcl.cbtc.device.Devices.currentPos(device.id(), device.pos()));
     }
 
+    /** 玩家是否戴着本机绑定的任意一件瞄准组件（用于放行远距离的视频下载）。 */
+    public boolean wearsBoundSight(net.minecraft.server.level.ServerPlayer player) {
+        if (player == null) {
+            return false;
+        }
+        for (com.mcl.cbtc.item.DeviceModuleItem.Device device : boundDevices().values()) {
+            if (device.kind() == com.mcl.cbtc.device.DeviceKind.GUNNER_SIGHT
+                    && wearsSight(player, device.id())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 玩家是否戴着指定 ID 的瞄准组件（头部槽位或饰品栏）。 */
+    private static boolean wearsSight(net.minecraft.server.level.ServerPlayer player, String sightId) {
+        if (player == null || sightId == null || sightId.isBlank()) {
+            return false;
+        }
+        if (sightId.equals(com.mcl.cbtc.item.GunnerSightItem.id(
+                player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD)))) {
+            return true;
+        }
+        return com.mcl.cbtc.compat.Curios.loaded()
+                && com.mcl.cbtc.compat.CuriosCompat.isWearingSight(player, sightId);
+    }
+
     /** 找到戴着指定 ID 瞄准组件的玩家；原版头部槽位与饰品栏都算。 */
     private net.minecraft.server.level.ServerPlayer findSightWearer(ServerLevel anyLevel, String sightId) {
         if (sightId == null || sightId.isBlank()) {
@@ -2108,6 +2228,12 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         return expander == null ? null : expander.hardDrive();
     }
 
+    /** 公开给硬盘视频库使用：当前拓展器里的硬盘物品。 */
+    @Nullable
+    public ItemStack hardDriveStack() {
+        return hardDrive();
+    }
+
     @Override
     public Value driveVariable(String name) {
         ItemStack drive = hardDrive();
@@ -2138,12 +2264,24 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
             var before = stack.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
             for (var device : com.mcl.cbtc.item.DisplayLinkModuleItem.devices(stack, level)) {
                 int lines = 1;
+                int screenWidth = 0;
+                int screenHeight = 0;
                 ServerLevel target = level.getServer().getLevel(net.minecraft.resources.ResourceKey.create(
                         net.minecraft.core.registries.Registries.DIMENSION, device.dimension()));
                 if (target != null) {
                     lines = com.mcl.cbtc.integration.create.WirelessDisplay.lineCount(target, device.pos());
+                    com.mcl.cbtc.media.ScreenInfo screen =
+                            com.mcl.cbtc.media.ScreenInfo.groupAt(target, device.pos());
+                    // 绑定记录纠错时可能把已拆掉的辉光管/显示牌吸附到附近的 CB 屏幕上，
+                    // 名字仍是旧设备名。这里要求记录里的设备类型与当前位置的方块一致，
+                    // 避免这类旧记录混进「CB 屏幕」下拉列表。
+                    if (screen != null && displayKindMatches(target, device.pos(), device.kind())) {
+                        screenWidth = screen.width();
+                        screenHeight = screen.height();
+                    }
                 }
-                result.add(new com.mcl.cbtc.network.DisplayDevicesPayload.Entry(device.id(), device.name(), lines));
+                result.add(new com.mcl.cbtc.network.DisplayDevicesPayload.Entry(device.id(), device.name(),
+                        lines, screenWidth, screenHeight));
             }
             var after = stack.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
             if (!java.util.Objects.equals(before, after)) {
@@ -2151,6 +2289,36 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
             }
         }
         return result;
+    }
+
+    /** 按 UTF-8 字节数截断文本，避免 writeUtf 的字节上限被中文超长文本撑爆。 */
+    private static String clampUtf8(String value, int maxBytes) {
+        String text = value == null ? "" : value;
+        if (text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= maxBytes) {
+            return text;
+        }
+        StringBuilder result = new StringBuilder();
+        int bytes = 0;
+        for (int i = 0; i < text.length(); ) {
+            int codePoint = text.codePointAt(i);
+            int length = new String(Character.toChars(codePoint))
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+            if (bytes + length > maxBytes) {
+                break;
+            }
+            result.appendCodePoint(codePoint);
+            bytes += length;
+            i += Character.charCount(codePoint);
+        }
+        return result.toString();
+    }
+
+    /** 显示绑定记录里保存的设备类型是否和当前位置的方块一致。 */
+    private static boolean displayKindMatches(ServerLevel level, net.minecraft.core.BlockPos pos, String kind) {
+        if (kind == null || kind.isBlank()) {
+            return true;
+        }
+        return level.getBlockState(pos).getBlock().getName().getString().equals(kind);
     }
 
     @Override
@@ -2180,6 +2348,523 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
             }
         }
         return false;
+    }
+
+    // ---------------------------------------------------------------- 高级显示控制
+
+    /** 本机显示模块卡绑定的 CB 屏幕组（相连屏幕只算一组）。 */
+    private java.util.List<BoundScreen> boundScreens(ServerLevel serverLevel) {
+        java.util.List<BoundScreen> screens = new ArrayList<>();
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>();
+        for (ItemStack stack : displayModules()) {
+            var before = stack.get(DataComponents.CUSTOM_DATA);
+            for (var device : com.mcl.cbtc.item.DisplayLinkModuleItem.devices(stack, serverLevel)) {
+                if (!device.dimension().equals(serverLevel.dimension().location())) {
+                    continue;
+                }
+                com.mcl.cbtc.media.ScreenInfo group =
+                        com.mcl.cbtc.media.ScreenInfo.groupAt(serverLevel, device.pos());
+                if (group != null && displayKindMatches(serverLevel, device.pos(), device.kind())
+                        && seen.add(group.master())) {
+                    screens.add(new BoundScreen(device.id(), group));
+                }
+            }
+            var after = stack.get(DataComponents.CUSTOM_DATA);
+            if (!java.util.Objects.equals(before, after)) {
+                setChanged();
+            }
+        }
+        return screens;
+    }
+
+    /** 解析积木选中的屏幕 id：不再有"全部屏幕"，留空时退回本机绑定的第一块屏幕。 */
+    private static String resolveScreenId(java.util.List<BoundScreen> screens, String screenId) {
+        String id = screenId == null ? "" : screenId.trim();
+        if (!id.isEmpty()) {
+            return id;
+        }
+        return screens.isEmpty() ? "" : screens.get(0).id();
+    }
+
+    private java.util.List<com.mcl.cbtc.media.ScreenInfo> boundScreenGroups(ServerLevel serverLevel) {
+        java.util.List<com.mcl.cbtc.media.ScreenInfo> groups = new ArrayList<>();
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            groups.add(screen.group());
+        }
+        return groups;
+    }
+
+    /** 一块被显示卡绑定的 CB 屏幕组及其设备 id。 */
+    private record BoundScreen(String id, com.mcl.cbtc.media.ScreenInfo group) {
+    }
+
+    /** 清空本机绑定的全部屏幕媒体与瞄准组件 HUD；关机或方块被拆掉时调用，让画面和声音一起消失。 */
+    private void stopScreenMedia() {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        clearSightDisplays(serverLevel);
+        for (com.mcl.cbtc.media.ScreenInfo group : boundScreenGroups(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMediaController.clearAll(serverLevel, group);
+        }
+    }
+
+    /** 通知所有戴着本机瞄准组件的玩家清空 HUD 媒体、文字与音轨。 */
+    private void clearSightDisplays(ServerLevel anyLevel) {
+        for (com.mcl.cbtc.item.DeviceModuleItem.Device device : boundDevices().values()) {
+            if (device.kind() != com.mcl.cbtc.device.DeviceKind.GUNNER_SIGHT) {
+                continue;
+            }
+            // 发给所有玩家：即使玩家暂时摘下了组件，客户端缓存也要清掉，
+            // 否则关机后再戴上会重新出现旧画面。
+            for (ServerLevel target : anyLevel.getServer().getAllLevels()) {
+                for (net.minecraft.server.level.ServerPlayer player : target.players()) {
+                    net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
+                            new com.mcl.cbtc.network.SightClearPayload(device.id()));
+                }
+            }
+        }
+    }
+
+    /**
+     * 方块真的被拆掉 / 被替换时调用（来自 {@code CBComputerBlock.onRemove}）。
+     * 区块卸载不会走这里，所以可以安全地访问其它方块。
+     */
+    public void onBlockRemoved() {
+        stopScreenMedia();
+    }
+
+    @Override
+    public void placeScreenMedia(String screenId, String videoId, String transform, String audioDevice,
+                                 String number) {
+        placeScreenMedia(screenId, videoId, transform, audioDevice, number, 1.0D, 0, 1.0D);
+    }
+
+    @Override
+    public void placeScreenMedia(String screenId, String videoId, String transform, String audioDevice,
+                                 String number, double volume, int range, double speed) {
+        if (!(level instanceof ServerLevel serverLevel) || videoId == null || videoId.isBlank()) {
+            return;
+        }
+        String targetRef = screenId == null ? "" : screenId.trim();
+        com.mcl.cbtc.item.DeviceModuleItem.Device sight = boundDevices().get(targetRef);
+        boolean sightTarget = sight != null
+                && sight.kind() == com.mcl.cbtc.device.DeviceKind.GUNNER_SIGHT;
+        // 旅行者实时摄像头：不读硬盘，按绑定的旅行者坐标组装媒体
+        boolean camera = videoId.startsWith("traveler:");
+        if (camera && sightTarget) {
+            // 瞄准组件 HUD 只播放硬盘视频，不接受实时摄像头
+            return;
+        }
+        com.mcl.cbtc.media.ScreenMedia media =
+                mediaFromParam(serverLevel, videoId, transform, audioDevice, number);
+        if (media == null) {
+            return;
+        }
+        // 目标是瞄准组件：把媒体同步给佩戴者，让 HUD 直接播放
+        if (sightTarget) {
+            media.playing = true;
+            media.position = 0.0D;
+            media.playbackSpeed = Math.max(0.05D, Math.min(4.0D, speed));
+            net.minecraft.server.level.ServerPlayer wearer = findSightWearer(serverLevel, sight.id());
+            if (wearer != null) {
+                net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(wearer,
+                        new com.mcl.cbtc.network.SightMediaPayload(sight.id(), worldPosition, false,
+                                com.mcl.cbtc.media.ScreenMediaView.of(media)));
+            }
+            return;
+        }
+        java.util.List<BoundScreen> screens = boundScreens(serverLevel);
+        if (screens.isEmpty()) {
+            return;
+        }
+        if (camera) {
+            // 实时摄像头没有音轨
+            media.audioDevice = "";
+            media.audioRange = 0;
+            media.playbackSpeed = 1.0D;
+        } else {
+            // 音频播放点：选中的音响 / 讲解石，未选或"此电脑"时从电脑位置发声
+            net.minecraft.core.BlockPos audioSource = com.mcl.cbtc.device.Devices.projectPos(
+                    serverLevel, soundSourcePos(audioDevice));
+            media.audioX = audioSource.getX() + 0.5D;
+            media.audioY = audioSource.getY() + 0.5D;
+            media.audioZ = audioSource.getZ() + 0.5D;
+            media.audioRange = range > 0 ? Math.max(1, Math.min(128, range)) : maxSoundRange(audioDevice);
+            media.audioVolume = Math.max(0.0D, Math.min(1.0D, volume));
+            media.playbackSpeed = Math.max(0.05D, Math.min(4.0D, speed));
+        }
+        String targetScreenId = resolveScreenId(screens, screenId);
+        if (targetScreenId.isEmpty()) {
+            return;
+        }
+        for (BoundScreen screen : screens) {
+            if (!targetScreenId.equals(screen.id())) {
+                continue;
+            }
+            com.mcl.cbtc.media.ScreenMediaController.place(serverLevel, screen.group(), media);
+        }
+    }
+
+    /**
+     * 把积木里的 video 参数组装成媒体。
+     * <p>
+     * {@code traveler:<绑定设备 id>} 是旅行者实时摄像头，其余按硬盘视频处理。
+     * 摄像头只支持同一维度、不在物理结构里的旅行者。
+     */
+    @org.jetbrains.annotations.Nullable
+    private com.mcl.cbtc.media.ScreenMedia mediaFromParam(ServerLevel serverLevel, String videoId,
+                                                          String transform, String audioDevice,
+                                                          String number) {
+        if (videoId.startsWith("traveler:")) {
+            String cameraId = videoId.substring("traveler:".length()).trim();
+            com.mcl.cbtc.item.DeviceModuleItem.Device device = boundDevices().get(cameraId);
+            if (device == null || device.kind() != com.mcl.cbtc.device.DeviceKind.TRAVELER) {
+                return null;
+            }
+            // 物理结构里的旅行者也能用：坐标是结构存储区坐标，客户端渲染时会按结构姿态投影
+            if (!device.dimension().equals(serverLevel.dimension().location())) {
+                return null;
+            }
+            if (!(serverLevel.getBlockEntity(device.pos())
+                    instanceof com.mcl.cbtc.blockentity.TravelerBlockEntity)) {
+                return null;
+            }
+            return com.mcl.cbtc.media.ScreenMediaController.fromCamera(
+                    device.name(), device.dimension(), device.pos(), transform, number);
+        }
+        java.util.List<ItemStack> disks = new ArrayList<>();
+        ItemStack drive = hardDrive();
+        if (drive != null) {
+            disks.add(drive);
+        }
+        return com.mcl.cbtc.media.ScreenMediaController.fromVideo(
+                serverLevel, disks, videoId, transform, audioDevice, number);
+    }
+
+    @Override
+    public void displayScreenText(String screenId, String text, String transform, String color,
+                                  boolean outline, String outlineColor, int size, String number) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        // 目标是瞄准组件时，把文本画到佩戴者取景器的 HUD 上；编号对应第几行
+        String sightRef = screenId == null ? "" : screenId.trim();
+        com.mcl.cbtc.item.DeviceModuleItem.Device sight = boundDevices().get(sightRef);
+        if (sight != null && sight.kind() == com.mcl.cbtc.device.DeviceKind.GUNNER_SIGHT) {
+            net.minecraft.server.level.ServerPlayer wearer = findSightWearer(serverLevel, sight.id());
+            if (wearer != null) {
+                net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(wearer,
+                        new com.mcl.cbtc.network.SightDisplayPayload(sight.id(),
+                                clampUtf8(number, 64), clampUtf8(transform, 256),
+                                clampUtf8(color, 32), outline, clampUtf8(outlineColor, 32),
+                                Math.max(1, Math.min(256, size)), clampUtf8(text, 256)));
+            }
+            return;
+        }
+        java.util.List<BoundScreen> screens = boundScreens(serverLevel);
+        String targetScreenId = resolveScreenId(screens, screenId);
+        if (targetScreenId.isEmpty()) {
+            return;
+        }
+        for (BoundScreen screen : screens) {
+            if (!targetScreenId.equals(screen.id())) {
+                continue;
+            }
+            com.mcl.cbtc.media.ScreenMediaController.displayText(serverLevel, screen.group(), text,
+                    transform, color, outline, outlineColor, size, number);
+        }
+    }
+
+    @Override
+    public String screenMediaTransform(String number) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return "0.5,0.5,0,1,0,0.5,0.5,0";
+        }
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            String transform = com.mcl.cbtc.media.ScreenMediaController.transformOf(
+                    serverLevel, screen.group(), number);
+            if (transform != null) {
+                return transform;
+            }
+        }
+        return "0.5,0.5,0,1,0,0.5,0.5,0";
+    }
+
+    @Override
+    public void rotateScreenMedia(String number, double degrees) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMediaController.rotate(serverLevel, screen.group(), number, degrees);
+        }
+    }
+
+    @Override
+    public void cloneScreenMedia(String number) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMediaController.clone(serverLevel, screen.group(), number);
+        }
+    }
+
+    @Override
+    public java.util.List<String> screenCloneIds(String source) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return java.util.List.of();
+        }
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            for (String id : com.mcl.cbtc.media.ScreenMediaController.cloneIds(
+                    serverLevel, screen.group(), source)) {
+                if (!ids.contains(id)) {
+                    ids.add(id);
+                }
+            }
+        }
+        return ids;
+    }
+
+    @Override
+    public boolean screenMediaTouching(String first, boolean firstAnchor, String second, boolean secondAnchor) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            if (com.mcl.cbtc.media.ScreenMediaController.touching(
+                    serverLevel, screen.group(), first, firstAnchor, second, secondAnchor)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean screenMediaTouchingEdge(String number, boolean anchor) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            if (com.mcl.cbtc.media.ScreenMediaController.touchingEdge(
+                    serverLevel, screen.group(), number, anchor)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public void setScreenMediaAudio(String number, double volume, int range) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMediaController.setAudio(serverLevel, screen.group(), number, volume, range);
+        }
+    }
+
+    @Override
+    public void setScreenMediaHidden(String number, boolean hidden) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMediaController.setHidden(serverLevel, screen.group(), number, hidden);
+        }
+    }
+
+    @Override
+    public void replaceScreenMediaVideo(String videoId, String number) {
+        if (!(level instanceof ServerLevel serverLevel) || videoId == null || videoId.isBlank()) {
+            return;
+        }
+        com.mcl.cbtc.media.ScreenMedia media = mediaFromParam(serverLevel, videoId, "0.5,0.5,0,1",
+                com.mcl.cbtc.core.NodeTypes.SOUND_DEVICE_SELF, number);
+        if (media == null) {
+            return;
+        }
+        if ("traveler".equals(media.format)) {
+            media.audioDevice = "";
+            media.audioRange = 0;
+            media.playbackSpeed = 1.0D;
+        } else {
+            net.minecraft.core.BlockPos audioSource = com.mcl.cbtc.device.Devices.projectPos(
+                    serverLevel, soundSourcePos(com.mcl.cbtc.core.NodeTypes.SOUND_DEVICE_SELF));
+            media.audioX = audioSource.getX() + 0.5D;
+            media.audioY = audioSource.getY() + 0.5D;
+            media.audioZ = audioSource.getZ() + 0.5D;
+            media.audioRange = maxSoundRange(com.mcl.cbtc.core.NodeTypes.SOUND_DEVICE_SELF);
+            media.audioVolume = 1.0D;
+            media.playbackSpeed = 1.0D;
+        }
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMediaController.replaceVideo(serverLevel, screen.group(), media);
+        }
+    }
+
+    @Override
+    public void replaceScreenMediaText(String text, String number) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMediaController.replaceText(serverLevel, screen.group(), text, number);
+        }
+    }
+
+    /** 位置编辑器完成后，立即把修改套到屏幕上已显示的元素（不等待程序再次执行积木）。 */
+    public void previewScreenElement(com.mcl.cbtc.network.ScreenPreviewPayload payload) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        java.util.List<BoundScreen> screens = boundScreens(serverLevel);
+        String targetScreenId = resolveScreenId(screens, payload.screenId());
+        if (targetScreenId.isEmpty()) {
+            return;
+        }
+        for (BoundScreen screen : screens) {
+            if (!targetScreenId.equals(screen.id())) {
+                continue;
+            }
+            com.mcl.cbtc.media.ScreenMediaController.applyPreview(serverLevel, screen.group(),
+                    payload.text(), payload.number(), payload.transform(), payload.color(),
+                    payload.outline(), payload.outlineColor(), payload.size());
+        }
+    }
+
+    @Override
+    public void nudgeScreenMedia(String number, double angleDegrees, double distanceUnits, boolean mediaFrame) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMediaController.nudge(serverLevel, screen.group(), number,
+                    angleDegrees, distanceUnits, mediaFrame);
+        }
+    }
+
+    @Override
+    public void moveScreenMedia(String number, String transform) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMediaController.moveTo(serverLevel, screen.group(), number, transform);
+        }
+    }
+
+    /** 把中心坐标（像素）与角度 / 缩放 / 图层 / 铺满 / 锚点百分比转换成位置字符串。 */
+    @Override
+    public String screenPositionTransform(double x, double y, double rotation, double scale,
+                                          int layer, boolean forceFill,
+                                          double anchorXPercent, double anchorYPercent) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return "0.5,0.5,0,1";
+        }
+        int bestArea = -1;
+        int width = 0;
+        int height = 0;
+        for (BoundScreen screen : boundScreens(serverLevel)) {
+            com.mcl.cbtc.media.ScreenInfo group = screen.group();
+            int area = group.width() * group.height();
+            if (area > bestArea) {
+                bestArea = area;
+                width = group.width();
+                height = group.height();
+            }
+        }
+        double widthPixels = Math.max(16.0D, width * 16.0D);
+        double heightPixels = Math.max(16.0D, height * 16.0D);
+        return com.mcl.cbtc.media.ScreenMedia.formatTransform(
+                0.5D + x / widthPixels, 0.5D + y / heightPixels,
+                rotation, Math.max(0.05D, Math.min(8.0D, scale)),
+                Math.max(-64, Math.min(64, layer)),
+                Math.max(0.0D, Math.min(1.0D, anchorXPercent / 100.0D)),
+                Math.max(0.0D, Math.min(1.0D, anchorYPercent / 100.0D)), forceFill);
+    }
+
+    @Override
+    public void setScreenMediaPlaying(String number, boolean playing) {
+        setScreenMediaPlaying(number, playing, 1.0D, 0, 1.0D);
+    }
+
+    @Override
+    public void setScreenMediaPlaying(String number, boolean playing, double volume, int range, double speed) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (com.mcl.cbtc.media.ScreenInfo group : boundScreenGroups(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMediaController.setPlaying(serverLevel, group, number, playing,
+                    volume, range, speed);
+        }
+    }
+
+    @Override
+    public void removeScreenMedia(String number) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (com.mcl.cbtc.media.ScreenInfo group : boundScreenGroups(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMediaController.remove(serverLevel, group, number);
+        }
+    }
+
+    @Override
+    public void seekScreenMedia(String number, double seconds) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (com.mcl.cbtc.media.ScreenInfo group : boundScreenGroups(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMediaController.seek(serverLevel, group, number, seconds);
+        }
+    }
+
+    @Override
+    public boolean screenMediaFinished(String number) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return false;
+        }
+        for (com.mcl.cbtc.media.ScreenInfo group : boundScreenGroups(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMedia media =
+                    com.mcl.cbtc.media.ScreenMediaController.find(serverLevel, group, number);
+            if (media != null) {
+                return media.finished;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public double screenMediaTime(String number) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return 0;
+        }
+        for (com.mcl.cbtc.media.ScreenInfo group : boundScreenGroups(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMedia media =
+                    com.mcl.cbtc.media.ScreenMediaController.find(serverLevel, group, number);
+            if (media != null) {
+                return Math.max(0.0D, media.position);
+            }
+        }
+        return 0;
+    }
+
+    @Override
+    public double screenMediaTotal(String number) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return 0;
+        }
+        for (com.mcl.cbtc.media.ScreenInfo group : boundScreenGroups(serverLevel)) {
+            com.mcl.cbtc.media.ScreenMedia media =
+                    com.mcl.cbtc.media.ScreenMediaController.find(serverLevel, group, number);
+            if (media != null) {
+                return Math.max(0.0D, media.duration());
+            }
+        }
+        return 0;
     }
 
     // ---------------------------------------------------------------- 无线红石模块
@@ -2215,7 +2900,8 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
     /** 接收积木最近使用的一对频率；与发信端共用同一原生 LinkEndpoint。 */
     private void updateWirelessChannels() {
         if (!hasWirelessRedstoneModule()) {
-            link.setFrequencies(ItemStack.EMPTY, ItemStack.EMPTY);
+            // 用空列表取消订阅：EMPTY 频率本身是有效的空气频道，不能拿来当"无订阅"
+            link.setChannelPairs(List.of());
             if (!lastWirelessSubscribeLog.isEmpty()) {
                 lastWirelessSubscribeLog = "";
                 CreateBetterComputer.LOGGER.info("[{}] 未检测到无线红石模块，已停止无线频道订阅", name);
@@ -2225,7 +2911,7 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         // 接收与发信的频道一起常驻订阅，这样"一边发信一边接收"时不会互相顶掉
         List<ItemStack[]> pairs = new ArrayList<>();
         for (String type : List.of("redstone_receive", "redstone_receive_compare",
-                "redstone_received", "redstone_received_compare")) {
+                "redstone_received", "redstone_received_compare", "channel_signal_strength")) {
             for (Node node : program.nodesOfType(type)) {
                 pairs.add(new ItemStack[]{
                         wirelessItem(node.param("channel")),
@@ -2242,7 +2928,7 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
             pairs.add(new ItemStack[]{hold.first(), hold.second()});
         }
         if (pairs.isEmpty()) {
-            link.setFrequencies(ItemStack.EMPTY, ItemStack.EMPTY);
+            link.setChannelPairs(List.of());
             if (!lastWirelessSubscribeLog.isEmpty()) {
                 lastWirelessSubscribeLog = "";
                 CreateBetterComputer.LOGGER.info("[{}] 程序里没有无线频道，已停止订阅", name);
@@ -2270,11 +2956,14 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         return first.getItem() + "|" + second.getItem();
     }
 
-    /** 把积木里的物品 ID 字符串转成频率物品；空串按红石粉处理。 */
+    /** 把积木里的物品 ID 字符串转成频率物品；留空对应原生空气频道。 */
     private static ItemStack wirelessItem(String id) {
+        String key = id == null ? "" : id.trim();
+        if (key.isEmpty() || "air".equals(key) || "minecraft:air".equals(key)) {
+            return ItemStack.EMPTY;
+        }
         return net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
-                net.minecraft.resources.ResourceLocation.parse(id == null || id.isBlank()
-                        ? "minecraft:redstone" : id)).getDefaultInstance();
+                net.minecraft.resources.ResourceLocation.parse(key)).getDefaultInstance();
     }
 
     /**
@@ -2429,6 +3118,21 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         cableSendExpire.put(channel, infinite ? Long.MAX_VALUE
                 : level.getGameTime() + Math.max(1, durationTicks));
         com.mcl.cbtc.compat.cable.CableCompat.setSignal(level, cableSendPos, channel, value);
+    }
+
+    /**
+     * 读取拓展器某个序列号上当前写出的线缆信号强度。
+     * <p>
+     * 没装线缆模块卡、拓展器不在或没有信号时都返回 0。
+     */
+    @Override
+    public int readCableSignal(int serial) {
+        ExpanderBlockEntity expander = attachedExpander();
+        if (level == null || level.isClientSide || expander == null || !expander.hasCableModule()) {
+            return 0;
+        }
+        return com.mcl.cbtc.compat.cable.CableCompat.getSignal(
+                level, expander.getBlockPos(), Math.max(1, Math.min(64, serial)));
     }
 
     /**
@@ -2773,7 +3477,16 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
         super.onLoad();
         if (level != null && !level.isClientSide) {
             LOADED_COMPUTERS.add(this);
-            vm.setProgram(program);
+            // 同一位置 5 秒内重复 onLoad（Sable 移动结构会这样）不重复触发 on_run，
+            // 否则程序每瞬间重新放置/播放媒体，保存世界会被拖死。
+            long now = level.getGameTime();
+            String startKey = level.dimension().location() + "@" + worldPosition.asLong();
+            Long lastStart = LAST_PROGRAM_START.get(startKey);
+            boolean armStart = powered && (lastStart == null || now - lastStart > 100L);
+            vm.setProgram(program, armStart);
+            if (armStart) {
+                LAST_PROGRAM_START.put(startKey, now);
+            }
             updateWirelessChannels();
             resubscribeBroadcasts();
         }
@@ -2788,6 +3501,10 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
             leaveInternet();
             // 电脑被拆掉时，它放的歌也不该继续响
             stopMusic();
+            // 注意：这里绝对不能访问世界（getBlockState / getBlockEntity 都会同步加载区块）。
+            // 区块卸载时也会走 setRemoved，而卸载流程已经把区块从缓存里移除，
+            // 任何一次访问都会把区块重新加载回来，形成"卸载→加载→再卸载"的死循环，
+            // 保存世界就会永远停在 Saving worlds。屏幕清理改由方块 onRemove 触发。
             link.leave();
         }
         super.setRemoved();
@@ -2846,7 +3563,9 @@ public class CBComputerBlockEntity extends BlockEntity implements MenuProvider, 
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         program.replaceWith(Program.load(tag.getCompound("Program")));
-        vm.setProgram(program);
+        // 反序列化时只装载程序，不在这里武装 on_run；由 onLoad 按 5 秒节流统一触发，
+        // 否则 Sable 移动结构反复读写方块实体会让程序每刻重跑、区块反复标脏。
+        vm.setProgram(program, false);
         frequencyFirst = ItemStack.parseOptional(registries, tag.getCompound("Freq1"));
         frequencySecond = ItemStack.parseOptional(registries, tag.getCompound("Freq2"));
         linkStrength = tag.getInt("LinkStrength");

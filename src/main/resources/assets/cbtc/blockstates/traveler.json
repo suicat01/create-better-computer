@@ -1,0 +1,94 @@
+﻿{
+    "variants":  {
+                     "mount=floor,diagonal=false,facing=north":  {
+                                                                     "model":  "cbtc:block/traveler_ground"
+                                                                 },
+                     "mount=floor,diagonal=false,facing=east":  {
+                                                                    "model":  "cbtc:block/traveler_ground",
+                                                                    "y":  90
+                                                                },
+                     "mount=floor,diagonal=false,facing=south":  {
+                                                                     "model":  "cbtc:block/traveler_ground",
+                                                                     "y":  180
+                                                                 },
+                     "mount=floor,diagonal=false,facing=west":  {
+                                                                    "model":  "cbtc:block/traveler_ground",
+                                                                    "y":  270
+                                                                },
+                     "mount=floor,diagonal=true,facing=north":  {
+                                                                    "model":  "cbtc:block/traveler_ground_45"
+                                                                },
+                     "mount=floor,diagonal=true,facing=east":  {
+                                                                   "model":  "cbtc:block/traveler_ground_45",
+                                                                   "y":  90
+                                                               },
+                     "mount=floor,diagonal=true,facing=south":  {
+                                                                    "model":  "cbtc:block/traveler_ground_45",
+                                                                    "y":  180
+                                                                },
+                     "mount=floor,diagonal=true,facing=west":  {
+                                                                   "model":  "cbtc:block/traveler_ground_45",
+                                                                   "y":  270
+                                                               },
+                     "mount=ceiling,diagonal=false,facing=north":  {
+                                                                       "model":  "cbtc:block/traveler_ceiling"
+                                                                   },
+                     "mount=ceiling,diagonal=false,facing=east":  {
+                                                                      "model":  "cbtc:block/traveler_ceiling",
+                                                                      "y":  90
+                                                                  },
+                     "mount=ceiling,diagonal=false,facing=south":  {
+                                                                       "model":  "cbtc:block/traveler_ceiling",
+                                                                       "y":  180
+                                                                   },
+                     "mount=ceiling,diagonal=false,facing=west":  {
+                                                                      "model":  "cbtc:block/traveler_ceiling",
+                                                                      "y":  270
+                                                                  },
+                     "mount=ceiling,diagonal=true,facing=north":  {
+                                                                      "model":  "cbtc:block/traveler_ceiling_45"
+                                                                  },
+                     "mount=ceiling,diagonal=true,facing=east":  {
+                                                                     "model":  "cbtc:block/traveler_ceiling_45",
+                                                                     "y":  90
+                                                                 },
+                     "mount=ceiling,diagonal=true,facing=south":  {
+                                                                      "model":  "cbtc:block/traveler_ceiling_45",
+                                                                      "y":  180
+                                                                  },
+                     "mount=ceiling,diagonal=true,facing=west":  {
+                                                                     "model":  "cbtc:block/traveler_ceiling_45",
+                                                                     "y":  270
+                                                                 },
+                     "mount=wall,diagonal=false,facing=north":  {
+                                                                    "model":  "cbtc:block/traveler_wall"
+                                                                },
+                     "mount=wall,diagonal=false,facing=east":  {
+                                                                   "model":  "cbtc:block/traveler_wall",
+                                                                   "y":  90
+                                                               },
+                     "mount=wall,diagonal=false,facing=south":  {
+                                                                    "model":  "cbtc:block/traveler_wall",
+                                                                    "y":  180
+                                                                },
+                     "mount=wall,diagonal=false,facing=west":  {
+                                                                   "model":  "cbtc:block/traveler_wall",
+                                                                   "y":  270
+                                                               },
+                     "mount=wall,diagonal=true,facing=north":  {
+                                                                   "model":  "cbtc:block/traveler_wall"
+                                                               },
+                     "mount=wall,diagonal=true,facing=east":  {
+                                                                  "model":  "cbtc:block/traveler_wall",
+                                                                  "y":  90
+                                                              },
+                     "mount=wall,diagonal=true,facing=south":  {
+                                                                   "model":  "cbtc:block/traveler_wall",
+                                                                   "y":  180
+                                                               },
+                     "mount=wall,diagonal=true,facing=west":  {
+                                                                  "model":  "cbtc:block/traveler_wall",
+                                                                  "y":  270
+                                                              }
+                 }
+}

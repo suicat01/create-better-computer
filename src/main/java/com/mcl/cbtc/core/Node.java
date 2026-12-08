@@ -69,6 +69,8 @@ public final class Node {
     private static int leadingParamCount(NodeType type) {
         return switch (type.id()) {
             case "play_sound", "stop_sound" -> 1;
+            // 屏幕显示文本后来在最前面加了「屏幕」选择，旧存档的参数要整体右移一位
+            case "screen_text" -> 1;
             default -> 0;
         };
     }

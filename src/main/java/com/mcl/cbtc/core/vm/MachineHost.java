@@ -169,6 +169,19 @@ public interface MachineHost {
     default void setCableSignalSwitch(int serial, boolean on) {
     }
 
+    /** 关机此电脑：本刻执行结束后关闭电源并停止程序。 */
+    default void shutdownComputer() {
+    }
+
+    /** 重启此电脑：清空执行流与运行状态，从头重新运行程序。 */
+    default void restartComputer() {
+    }
+
+    /** 读取拓展器指定序列号上当前的线缆信号强度；没有模块卡或没有信号时返回 0。 */
+    default int readCableSignal(int serial) {
+        return 0;
+    }
+
     /** 让哨戒动力臂立即换弹；弹匣已满或没有匹配弹药时什么也不做。 */
     default void sentryReload(String sentryDeviceId) {
     }
@@ -293,4 +306,114 @@ public interface MachineHost {
      * lyric_original（原文歌词）。设备没有在播歌时返回空文本或 0。
      */
     Value musicState(String device, String key);
+
+    // ---------------------------------------------------------------- 高级显示控制
+
+    /** 在选中的 CB 屏幕上放置一段视频；screenId 为空表示全部已绑定屏幕。 */
+    default void placeScreenMedia(String screenId, String videoId, String transform, String audioDevice,
+                                  String number) {
+        placeScreenMedia(screenId, videoId, transform, audioDevice, number, 1.0D, 0, 1.0D);
+    }
+
+    /** 放置媒体，同时指定音量、传播范围和播放倍速。 */
+    default void placeScreenMedia(String screenId, String videoId, String transform, String audioDevice,
+                                  String number, double volume, int range, double speed) {
+        placeScreenMedia(screenId, videoId, transform, audioDevice, number);
+    }
+
+    /** 切换编号媒体的播放 / 暂停。 */
+    default void setScreenMediaPlaying(String number, boolean playing) {
+    }
+
+    /** 切换播放状态，同时更新音量和传播范围、播放倍速。 */
+    default void setScreenMediaPlaying(String number, boolean playing, double volume, int range, double speed) {
+        setScreenMediaPlaying(number, playing);
+    }
+
+    /** 从屏幕上移除编号媒体（不删除硬盘里的文件）。 */
+    default void removeScreenMedia(String number) {
+    }
+
+    /** 在屏幕上显示文本；screenId 为空表示全部已绑定屏幕，同编号会被覆盖。 */
+    default void displayScreenText(String screenId, String text, String transform, String color,
+                                   boolean outline, String outlineColor, int size, String number) {
+    }
+
+    /** 读取编号媒体当前的位置（transform 字符串）；不存在时返回屏幕中心默认值。 */
+    default String screenMediaTransform(String number) {
+        return "0.5,0.5,0,1,0,0.5,0.5,0";
+    }
+
+    /** 使编号媒体在当前角度基础上旋转指定角度。 */
+    default void rotateScreenMedia(String number, double degrees) {
+    }
+
+    /** 创建编号媒体的分身：复制全部属性状态并分配一个 UUID 编号。 */
+    default void cloneScreenMedia(String number) {
+    }
+
+    /** 编号 media 当前存在的所有分身编号（按编号排序）。 */
+    default java.util.List<String> screenCloneIds(String source) {
+        return java.util.List.of();
+    }
+
+    /** 两个编号元素按边框 / 锚定点判定是否接触。 */
+    default boolean screenMediaTouching(String first, boolean firstAnchor, String second, boolean secondAnchor) {
+        return false;
+    }
+
+    /** 编号元素的边框 / 锚定点是否触碰到屏幕边缘。 */
+    default boolean screenMediaTouchingEdge(String number, boolean anchor) {
+        return false;
+    }
+
+    /** 设置编号媒体的音量与播放范围。 */
+    default void setScreenMediaAudio(String number, double volume, int range) {
+    }
+
+    /** 隐藏 / 显示编号媒体（视频与文字一起）。 */
+    default void setScreenMediaHidden(String number, boolean hidden) {
+    }
+
+    /** 用指定素材替换编号媒体的内容（保留位置，视频从头播放）；编号不存在时不做任何事。 */
+    default void replaceScreenMediaVideo(String videoId, String number) {
+    }
+
+    /** 用指定文字替换编号媒体的内容（保留位置）；编号不存在时不做任何事。 */
+    default void replaceScreenMediaText(String text, String number) {
+    }
+
+    /** 把编号媒体按角度移动若干格（1 格 = 16 屏幕像素）；mediaFrame 为真时按媒体自身旋转后的方向移动。 */
+    default void nudgeScreenMedia(String number, double angleDegrees, double distanceUnits, boolean mediaFrame) {
+    }
+
+    /** 把编号对应的视频 / 文本移动到指定位置（同编号一起移动）。 */
+    default void moveScreenMedia(String number, String transform) {
+    }
+
+    /** 把中心坐标 / 角度 / 缩放 / 图层 / 铺满 / 锚点百分比转换成屏幕积木使用的位置字符串。 */
+    default String screenPositionTransform(double x, double y, double rotation, double scale,
+                                           int layer, boolean forceFill,
+                                           double anchorXPercent, double anchorYPercent) {
+        return "0.5,0.5,0,1";
+    }
+
+    /** 跳转编号媒体到指定秒数。 */
+    default void seekScreenMedia(String number, double seconds) {
+    }
+
+    /** 编号媒体是否已经播放到末尾。 */
+    default boolean screenMediaFinished(String number) {
+        return false;
+    }
+
+    /** 编号媒体当前播放到的秒数；没有这段媒体时返回 0。 */
+    default double screenMediaTime(String number) {
+        return 0;
+    }
+
+    /** 编号媒体的总时长（秒）；没有这段媒体时返回 0。 */
+    default double screenMediaTotal(String number) {
+        return 0;
+    }
 }

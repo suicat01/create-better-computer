@@ -30,12 +30,41 @@ public class CbcClient {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(GunnerSightZoom::onComputeFov);
         // 预测炮弹落点：在世界里画圆环与入射角度线（含航空学物理结构附着）
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ImpactMarkerRenderer::onRenderLevel);
+        // CB 屏幕的旅行者实时摄像头：整帧渲染完成后把世界从摄像头视角渲染进贴图
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ScreenCameraTextures::onRenderFrame);
         // 智能炮座的局部模型必须在第一次资源重载前创建，否则 Flywheel 收集不到，渲染成紫黑格
         if (com.mcl.cbtc.compat.cbc.CbcCannons.loaded()) {
             SmartCannonMountModels.init();
         }
         // 瓦列里中士的动力臂局部模型同样必须在资源重载前创建
         com.mcl.cbtc.client.sergeant.SergeantArmModels.init();
+        // 退出世界时释放屏幕视频贴图与缓存状态，避免跨存档残留
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) -> {
+                    long start = System.nanoTime();
+                    com.mcl.cbtc.client.media.ScreenVideoPlayers.clear();
+                    com.mcl.cbtc.client.ScreenCameraTextures.clear();
+                    long videoDone = System.nanoTime();
+                    ScreenMediaAudio.clear();
+                    long audioDone = System.nanoTime();
+                    ScreenMediaClient.clear();
+                    ScreenVideoLibrary.clear();
+                    long end = System.nanoTime();
+                    CreateBetterComputer.LOGGER.info(
+                            "[CBEXIT] video={}ms audio={}ms other={}ms",
+                            (videoDone - start) / 1_000_000L,
+                            (audioDone - videoDone) / 1_000_000L,
+                            (end - audioDone) / 1_000_000L);
+                });
+        // 屏幕视频音轨：按同步的播放进度启动 / 停止声音
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.client.event.ClientTickEvent.Post event) -> {
+                    ScreenMediaAudio.tick();
+                    // 瞄准组件 HUD 上的视频音轨：只有佩戴者本人能听到
+                    com.mcl.cbtc.client.GunnerSightMedia.tick();
+                    // 回收已经消失的媒体 / 分身留下的解码器和贴图
+                    com.mcl.cbtc.client.media.ScreenVideoPlayers.prune(2000L);
+                });
     }
 
     @SubscribeEvent
@@ -128,6 +157,9 @@ public class CbcClient {
         // 瓦列里中士：沿用动力臂的四段动画，贴图与局部模型换成美术那一套
         event.registerBlockEntityRenderer(com.mcl.cbtc.registry.CbcBlockEntities.SERGEANT_VALERY.get(),
                 com.mcl.cbtc.client.sergeant.SergeantArmRenderer::new);
+        // CB 屏幕：整组大屏由 master 那格绘制视频
+        event.registerBlockEntityRenderer(com.mcl.cbtc.registry.CbcBlockEntities.CB_SCREEN.get(),
+                CBScreenRenderer::new);
         // 超级烈焰人：复用原版烈焰人模型与动画，只换贴图
         event.registerEntityRenderer(com.mcl.cbtc.registry.CbcEntities.SUPER_BLAZE.get(),
                 SuperBlazeRenderer::new);

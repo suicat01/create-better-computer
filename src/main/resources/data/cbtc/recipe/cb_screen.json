@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": { "item": "create:brass_ingot" },
+    "B": { "item": "create:brass_casing" },
+    "C": { "item": "cbtc:blaze_compute_chip" },
+    "D": { "item": "cbtc:integrated_circuit" },
+    "E": { "item": "create:electron_tube" },
+    "F": { "item": "create:transmitter" },
+    "G": { "item": "minecraft:tinted_glass" },
+    "H": { "item": "create:display_board" }
+  },
+  "pattern": [
+    "ABA",
+    "CDE",
+    "FGH"
+  ],
+  "result": {
+    "id": "cbtc:cb_screen",
+    "count": 3
+  }
+}

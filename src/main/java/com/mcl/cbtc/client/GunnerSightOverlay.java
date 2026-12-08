@@ -63,6 +63,12 @@ public final class GunnerSightOverlay {
                 hasColorRestore(player));
         drawVignette(graphics, width, height);
         drawCorners(graphics, width, height);
+        // 电脑「CB屏幕播放媒体 / 显示文本」写到瞄准组件上的内容，
+        // 按 CB 屏幕的位置 / 旋转 / 缩放先画媒体、再画文本
+        ItemStack sight = wornSight(player);
+        String sightId = sight.isEmpty() ? "" : GunnerSightItem.id(sight);
+        GunnerSightMedia.render(graphics, minecraft, sightId, width, height);
+        GunnerSightDisplay.render(graphics, minecraft, sightId, width, height);
         // 原版准星是 15×15 的贴图，绘制在 (guiWidth - 15) / 2（整数除法）处，
         // 贴图里十字的第 0 列从 3 开始、中心在第 7 列，这里照抄同样的整数算法，
         // 笔画从 (guiWidth - 15) / 2 + 7 起画，中心才和原版准星完全重合。

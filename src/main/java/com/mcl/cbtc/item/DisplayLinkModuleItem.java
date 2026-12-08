@@ -85,6 +85,13 @@ public class DisplayLinkModuleItem extends UpgradeModuleItem {
         if (be instanceof DisplayLinkBlockEntity link) {
             pos = link.getTargetPosition();
         }
+        // CB 屏幕相连成组：整组只算一台设备，统一记在左上角那格上
+        if (level.getBlockState(pos).getBlock() instanceof com.mcl.cbtc.block.CBScreenBlock) {
+            com.mcl.cbtc.media.ScreenInfo group = com.mcl.cbtc.media.ScreenInfo.groupAt(level, pos);
+            if (group != null) {
+                pos = group.master();
+            }
+        }
         com.mcl.cbtc.device.Devices.DeviceLocation loc =
                 com.mcl.cbtc.device.Devices.normalizeLocation(level,
                         com.mcl.cbtc.device.Devices.locate(level, pos));
@@ -98,9 +105,15 @@ public class DisplayLinkModuleItem extends UpgradeModuleItem {
         return new Binding(loc, name);
     }
 
-    /** 坐标上是不是可接收文本的显示设备。 */
+    /** 坐标上是不是可接收文本的显示设备，或者一块可播放视频的 CB 屏幕。 */
     private static boolean isDisplay(Level level, BlockPos pos) {
-        return DisplayTarget.get(level, pos) != null;
+        // 未加载的区块不要访问：getBlockState / getBlockEntity 会同步加载区块，
+        // 区块卸载或保存世界时可能因此反复读盘，导致流程卡死。
+        if (!level.isLoaded(pos)) {
+            return false;
+        }
+        return DisplayTarget.get(level, pos) != null
+                || level.getBlockState(pos).getBlock() instanceof com.mcl.cbtc.block.CBScreenBlock;
     }
 
     private static boolean isSelected(CompoundTag tag, Level level, Binding target) {

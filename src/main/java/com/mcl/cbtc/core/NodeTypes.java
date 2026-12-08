@@ -46,6 +46,16 @@ public final class NodeTypes {
             List.of(new NodeType.Port("exec", PortKind.FLOW)),
             List.of(new NodeType.Port("exec", PortKind.FLOW)), List.of(), List.of());
 
+    /** 关机此电脑：本刻结束后关闭电脑，停止程序与屏幕媒体。 */
+    public static final NodeType COMPUTER_SHUTDOWN = add("computer_shutdown", NodeCategory.CONTROL,
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)), List.of(), List.of());
+
+    /** 重启此电脑：清空执行流并从头重新运行程序。 */
+    public static final NodeType COMPUTER_RESTART = add("computer_restart", NodeCategory.CONTROL,
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)), List.of(), List.of());
+
     /**
      * 如果 条件：条件成立时执行空腔里的积木。
      * <p>
@@ -819,6 +829,163 @@ public final class NodeTypes {
             List.of(), List.of(new NodeType.Port("value", PortKind.ANY)),
             List.of("device", "line"), List.of("", "1"));
 
+    // ---------------------------------------------------------------- 高级显示控制
+
+    /**
+     * 高级显示：把硬盘里的一段视频放到绑定的 CB 屏幕上。
+     * <p>
+     * transform 是可视化编辑器保存的 "中心x,中心y,旋转,缩放"；编号相同的媒体会被覆盖。
+     */
+    public static final NodeType SCREEN_MEDIA_PLACE = add("screen_media_place", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("transform", PortKind.TEXT),
+                    new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("video", "transform", "audio", "number", "screen", "volume", "range", "speed"),
+            List.of("", "0.5,0.5,0,1", SOUND_DEVICE_SELF, "1", "", "1", "12", "1.0"));
+
+    /** CB屏幕显示文本：把（拼接好的）文本画到屏幕上。 */
+    public static final NodeType SCREEN_TEXT = add("screen_text", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("text", PortKind.TEXT),
+                    new NodeType.Port("transform", PortKind.TEXT),
+                    new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("screen", "text", "transform", "color", "outline", "outlineColor", "size", "number"),
+            List.of("", "", "0.5,0.5,0,1", "#FFFFFF", "否", "#000000", "16", "1"));
+
+    /** 屏幕位置：把中心坐标系（屏幕像素）的 X/Y、角度、缩放、图层拼成位置字符串。 */
+    public static final NodeType SCREEN_POS = add("screen_pos", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("rotation", PortKind.ANGLE)),
+            List.of(new NodeType.Port("value", PortKind.TEXT)),
+            List.of("x", "y", "rotation", "scale", "layer", "fill", "anchorX", "anchorY"),
+            List.of("0", "0", "0", "1", "0", "否", "50", "50"));
+
+    /** 将编号媒体移动到指定位置。 */
+    public static final NodeType SCREEN_MEDIA_MOVE = add("screen_media_move", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("transform", PortKind.TEXT),
+                    new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("number", "transform"), List.of("1", "0.5,0.5,0,1"));
+
+    /** 将编号媒体沿指定角度移动若干格。 */
+    public static final NodeType SCREEN_MEDIA_NUDGE = add("screen_media_nudge", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("angle", PortKind.ANGLE),
+                    new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("number", "angle", "distance", "frame"),
+            List.of("1", "0", "1", "screen"));
+
+    /** 使编号媒体旋转指定角度（在当前角度基础上叠加）。 */
+    public static final NodeType SCREEN_MEDIA_ROTATE = add("screen_media_rotate", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("angle", PortKind.ANGLE),
+                    new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("number", "angle"),
+            List.of("1", "0"));
+
+    /** 媒体位置：读取编号媒体当前的位置，返回可直接放进位置槽的 transform 字符串。 */
+    public static final NodeType SCREEN_MEDIA_POSITION = add("screen_media_position", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("value", PortKind.TEXT)),
+            List.of("number"),
+            List.of("1"));
+
+    /** 条件：媒体 A 的边框 / 锚定点是否触碰到媒体 B 的边框 / 锚定点。 */
+    public static final NodeType SCREEN_MEDIA_TOUCH = add("screen_media_touch", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("number", PortKind.ANY), new NodeType.Port("number2", PortKind.ANY)),
+            List.of(new NodeType.Port("value", PortKind.BOOL)),
+            List.of("number", "mode1", "number2", "mode2"),
+            List.of("1", "border", "2", "border"));
+
+    /** 条件：媒体的边框 / 锚定点是否触碰到屏幕边缘。 */
+    public static final NodeType SCREEN_MEDIA_EDGE = add("screen_media_edge", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("value", PortKind.BOOL)),
+            List.of("number", "mode"),
+            List.of("1", "border"));
+
+    /** 设置编号媒体的音量与播放范围。 */
+    public static final NodeType SCREEN_MEDIA_AUDIO = add("screen_media_audio", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("number", "volume", "range"),
+            List.of("1", "1", "12"));
+
+    /** 隐藏 / 显示编号媒体：视频和文字一起处理。 */
+    public static final NodeType SCREEN_MEDIA_VISIBLE = add("screen_media_visible", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("number", "state"),
+            List.of("1", "hide"));
+
+    /** 用指定素材替换编号媒体的内容：保留位置等，视频从头播放。 */
+    public static final NodeType SCREEN_MEDIA_REPLACE_VIDEO = add("screen_media_replace_video", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("video", "number"),
+            List.of("", "1"));
+
+    /** 用指定文字替换编号媒体的内容：保留位置等。 */
+    public static final NodeType SCREEN_MEDIA_REPLACE_TEXT = add("screen_media_replace_text", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("text", PortKind.TEXT),
+                    new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("text", "number"),
+            List.of("", "1"));
+
+    /** 将编号媒体切换至 播放 / 暂停。 */
+    public static final NodeType SCREEN_MEDIA_PLAY = add("screen_media_play", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("number", "state"),
+            List.of("1", "play"));
+
+    /** 删除编号媒体：只从屏幕上移除，不删除硬盘里的文件。 */
+    public static final NodeType SCREEN_MEDIA_REMOVE = add("screen_media_remove", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("number"), List.of("1"));
+
+    /** 设置编号媒体的当前播放秒数（跳转）。 */
+    public static final NodeType SCREEN_MEDIA_SEEK = add("screen_media_seek", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("seconds", PortKind.NUMBER),
+                    new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("number", "seconds"), List.of("1", "0"));
+
+    /** 条件：编号媒体是否已经播放完成。 */
+    public static final NodeType SCREEN_MEDIA_FINISHED = add("screen_media_finished", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("value", PortKind.BOOL)),
+            List.of("number"), List.of("1"));
+
+    /** 数学：编号媒体当前播放到第几秒。 */
+    public static final NodeType SCREEN_MEDIA_TIME = add("screen_media_time", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("value", PortKind.NUMBER)),
+            List.of("number"), List.of("1"));
+
+    /** 数学：编号媒体的总时长（秒）。 */
+    public static final NodeType SCREEN_MEDIA_TOTAL = add("screen_media_total", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("value", PortKind.NUMBER)),
+            List.of("number"), List.of("1"));
+
+    /** 创建编号媒体的分身：复制全部属性状态并分配一个新编号。 */
+    public static final NodeType SCREEN_MEDIA_CLONE = add("screen_media_clone", NodeCategory.SCREEN,
+            List.of(new NodeType.Port("exec", PortKind.FLOW), new NodeType.Port("number", PortKind.ANY)),
+            List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("number"), List.of("1"));
+
+    /** 事件：媒体 X 的分身存在时；每个新分身创建后触发一次，并标记触发它的分身。 */
+    public static final NodeType SCREEN_MEDIA_CLONE_EVENT = add("screen_media_clone_event", NodeCategory.SCREEN,
+            List.of(), List.of(new NodeType.Port("exec", PortKind.FLOW)),
+            List.of("number"), List.of("1"));
+
+    /** 此分身：在分身事件里代表当前触发分身的 UUID 编号，可嵌入媒体编号槽。 */
+    public static final NodeType SCREEN_MEDIA_CLONE_SELF = add("screen_media_clone_self", NodeCategory.SCREEN,
+            List.of(), List.of(new NodeType.Port("value", PortKind.TEXT)),
+            List.of(), List.of());
+
     // ---------------------------------------------------------------- 仓储链接模块
 
     public static final NodeType WAREHOUSE_FREE_SPACE = add("warehouse_free_space", NodeCategory.REDSTONE,
@@ -877,6 +1044,16 @@ public final class NodeTypes {
             List.of(new NodeType.Port("exec", PortKind.FLOW)),
             List.of("serial", "strength", "duration"),
             List.of("1", "15", ""));
+
+    /** 频道信号的信号强度：读取双物品频道当前强度，作为数学积木输出数字。 */
+    public static final NodeType CHANNEL_SIGNAL_STRENGTH = add("channel_signal_strength", NodeCategory.REDSTONE,
+            List.of(), List.of(new NodeType.Port("value", PortKind.NUMBER)),
+            List.of("channel", "channel2"), List.of("minecraft:redstone", "minecraft:redstone"));
+
+    /** 线缆信号的信号强度：读取拓展器指定序列号当前强度，作为数学积木输出数字。 */
+    public static final NodeType CABLE_SIGNAL_STRENGTH = add("cable_signal_strength", NodeCategory.REDSTONE,
+            List.of(), List.of(new NodeType.Port("value", PortKind.NUMBER)),
+            List.of("serial"), List.of("1"));
 
     /**
      * 旧版「无线红石开关」：仅为旧存档保留，不再出现在积木栏。

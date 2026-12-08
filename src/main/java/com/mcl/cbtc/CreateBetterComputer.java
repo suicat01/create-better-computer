@@ -49,6 +49,7 @@ public class CreateBetterComputer {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) -> {
             com.mcl.cbtc.item.DeviceModuleItem.clearSelection(event.getEntity().getUUID());
             com.mcl.cbtc.network.MusicStateStore.forget(event.getEntity().getUUID());
+            com.mcl.cbtc.media.ScreenVideoStreamer.onLogout(event.getEntity().getUUID());
         });
         // 物理结构组装/拆卸时刷新外设绑定定位（Sable 已加载才生效）
         com.mcl.cbtc.device.Devices.registerSubLevelBindingTracker();
@@ -82,6 +83,8 @@ public class CreateBetterComputer {
         com.mcl.cbtc.net.InternetBus.flush();
         com.mcl.cbtc.net.ChatBus.flush();
         com.mcl.cbtc.world.SuperSpawnerTracker.get(event.getServer()).tick(event.getServer());
+        // 屏幕视频按需下发：每个 tick 推进少量分片
+        com.mcl.cbtc.media.ScreenVideoStreamer.tick(event.getServer());
     }
 
     private void onServerStopped(ServerStoppedEvent event) {
@@ -89,6 +92,7 @@ public class CreateBetterComputer {
         com.mcl.cbtc.lan.LanBus.reset(event.getServer());
         com.mcl.cbtc.net.InternetBus.reset(event.getServer());
         com.mcl.cbtc.net.ChatBus.reset(event.getServer());
+        com.mcl.cbtc.media.ScreenVideoStreamer.reset();
     }
 
     public static ResourceLocation asResource(String path) {

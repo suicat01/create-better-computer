@@ -58,6 +58,12 @@ public final class CbcBlockEntities {
                     .of(com.mcl.cbtc.blockentity.CBSpeakerBlockEntity::new, CbcBlocks.SPEAKER.get())
                     .build(null));
 
+    /** CB屏幕：目前只占位，后续视频 / 图片播放使用。 */
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.mcl.cbtc.blockentity.CBScreenBlockEntity>> CB_SCREEN =
+            TYPES.register("cb_screen", () -> BlockEntityType.Builder
+                    .of(com.mcl.cbtc.blockentity.CBScreenBlockEntity::new, CbcBlocks.CB_SCREEN.get())
+                    .build(null));
+
     /** 讲解石及其全部石质变种共用同一个方块实体类型。 */
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.mcl.cbtc.blockentity.LectureStoneBlockEntity>> LECTURE_STONE =
             TYPES.register("lecture_stone", () -> BlockEntityType.Builder
@@ -71,6 +77,13 @@ public final class CbcBlockEntities {
                             CbcBlocks.LECTURE_STONE_MOSSY_COBBLESTONE.get(),
                             CbcBlocks.LECTURE_STONE_MOSSY_STONE_BRICKS.get(),
                             CbcBlocks.LECTURE_STONE_DIORITE.get())
+                    .build(null));
+
+    /** 旅行者摄像头：承载视场角拉条。 */
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.mcl.cbtc.blockentity.TravelerBlockEntity>> TRAVELER =
+            TYPES.register("traveler", () -> BlockEntityType.Builder
+                    .of(com.mcl.cbtc.blockentity.TravelerBlockEntity::new,
+                            CbcBlocks.TRAVELER.get())
                     .build(null));
 
     /** 智能转速控制器：继承 Create 的双端传动轴方块实体。 */

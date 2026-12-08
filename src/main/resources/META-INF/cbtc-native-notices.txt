@@ -1,0 +1,16 @@
+CBTC bundles the following third-party components for native video decoding:
+
+- JavaCV 1.5.14
+  https://github.com/bytedeco/javacv
+  GNU General Public License v2 with the Classpath Exception.
+
+- JavaCPP 1.5.14
+  https://github.com/bytedeco/javacpp
+  Apache License 2.0.
+
+- FFmpeg 8.1.2 native binaries via JavaCPP Presets
+  https://github.com/bytedeco/ffmpeg
+  GNU Lesser General Public License v2.1 or later (LGPL-2.1-or-later).
+
+FFmpeg source code is available from https://ffmpeg.org/download.html and the
+Bytedeco build scripts from https://github.com/bytedeco/javacpp-presets.

@@ -27,6 +27,8 @@ public final class CbcRegistries {
                         output.accept(CbcBlocks.TYPEWRITER.get());
                         output.accept(CbcBlocks.GEARBOX.get());
                         output.accept(CbcBlocks.SPEAKER.get());
+                        output.accept(CbcBlocks.CB_SCREEN.get());
+                        output.accept(CbcBlocks.TRAVELER.get());
                         output.accept(CbcBlocks.LECTURE_STONE.get());
                         output.accept(CbcBlocks.LECTURE_STONE_COBBLESTONE.get());
                         output.accept(CbcBlocks.LECTURE_STONE_ANDESITE.get());

@@ -793,6 +793,36 @@ public final class Devices {
         return world == null ? pos : BlockPos.containing(world);
     }
 
+    /** 相机在世界中的位置与朝向。 */
+    public record CameraPose(Vec3 eye, Vec3 look) {
+    }
+
+    /**
+     * 把方块局部的相机位姿投影到主世界坐标。
+     * <p>
+     * 物理结构里的方块仍以结构存储区坐标存放，直接按世界坐标渲染会丢掉结构姿态；
+     * 这里把眼位和前方一点一起做结构变换，朝向就自然跟随结构旋转。
+     */
+    public static CameraPose projectCameraPose(Level level, BlockPos pos, Vec3 eye, Vec3 look) {
+        if (!DeviceAccess.hasSable()) {
+            return new CameraPose(eye, look);
+        }
+        DeviceLocation local = SubLevelBridge.locateLocal(level, pos);
+        if (local == null || local.subLevelId() == null) {
+            return new CameraPose(eye, look);
+        }
+        dev.ryanhcode.sable.api.sublevel.SubLevelContainer container = SubLevelBridge.container(level);
+        dev.ryanhcode.sable.sublevel.SubLevel sub =
+                container == null ? null : container.getSubLevel(local.subLevelId());
+        if (sub == null) {
+            return new CameraPose(eye, look);
+        }
+        var pose = sub.logicalPose();
+        Vec3 worldEye = pose.transformPosition(eye);
+        Vec3 worldAhead = pose.transformPosition(eye.add(look));
+        return new CameraPose(worldEye, worldAhead.subtract(worldEye).normalize());
+    }
+
     /**
      * 同上，额外传入锚点（通常是与 B 同一物理结构里的导航台世界坐标）。
      * 旧存档里的绑定记录可能只有结构内坐标、没有结构 UUID，这时靠存储区归属或锚点找回正确的子世界。

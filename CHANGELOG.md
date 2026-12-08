@@ -1,5 +1,37 @@
 # 更新日志
 
+## 1.1.4
+
+> 正式版（Release）：新增 CB屏幕 与 旅行者实时摄像头、重启 / 关机积木与信号强度积木，配套思索教程与物品简介；硬盘新增视频库；补齐两件方块的配方。
+
+### 新增
+
+- **CB屏幕**：朝向相同的屏幕并排摆放会自动拼成一整面屏幕墙，由电脑的「CB屏幕控制」积木播放视频、图片与文字，并同步播放视频声音；拆掉任意一格会清空整组媒体。请确保屏幕组是一个长方形或正方形。
+- **旅行者**：可装在地面、墙面或天花板的实时摄像头；扳手每 45° 调向，滚动滚轮调整 30°~110° 视场角；用外设绑定模块卡绑定命名后，可作为 CB屏幕 的实时画面来源，装在物理结构上时画面会跟随结构移动与倾斜。
+- **重启与关机积木**：新增「关机此电脑」「重启此电脑」两个控制积木；「关机此电脑」在本刻结束后关闭电脑并停止程序与屏幕媒体，「重启此电脑」清空执行流并从头重新运行程序。
+- **信号强度**：新增「频道信号的信号强度」「线缆信号的信号强度」积木，可直接读取当前强度；「收到频道信号且强度满足」支持比较强度，填入 `<= 0` 即可检测信号断开。
+- **硬盘视频库**：在电脑界面点「媒体」即可从本机导入视频（单文件最大 100 MB），视频绑定硬盘 ID，换电脑仍可播放，并可在「CB屏幕控制」中选用。
+- **思索与简介**：为旅行者、CB屏幕新增思索教程与物品简介；硬盘的思索与简介更新为变量、硬盘数列与视频的完整说明；CB屏幕 的简介与思索加入「屏幕组必须是长方形或正方形」的提醒。
+- **配方**：旅行者改为序列组装（黄铜锭 → 集成电路 → 遮光玻璃 → 集成电路 → 发信线圈 → 烈焰人计算芯片 → 黄铜锭，100%）；CB屏幕为有序合成，一次产出 3 个。
+
+---
+
+## 1.1.4 (English)
+
+> Release: adds the CB Screen and the Traveler live camera, restart / shutdown blocks and signal-strength blocks, with Ponder tutorials and item descriptions; a Hard Drive video library; and recipes for both blocks.
+
+### Added
+
+- **CB Screen**: screens with the same facing join into one wall and show videos, images and text driven by the computer's "CB Screen Control" block, with the video's audio in sync; breaking any single screen clears the whole group's media. Keep the screen group a rectangle or a square.
+- **Traveler**: a live camera for the floor, a wall or the ceiling; wrench to rotate in 45° steps, scroll to set a 30°–110° field of view; once bound and named with the Peripheral Bind Module it can be the live source of a CB Screen, and mounted on a physics structure its view follows the structure's movement and tilt.
+- **Restart and shutdown blocks**: new "Shut Down This Computer" and "Restart This Computer" control blocks; shutdown powers the computer off at the end of the current tick and stops the program and screen media, while restart clears the execution flow and runs the program from the start again.
+- **Signal strength**: new "Channel Signal Strength" and "Cable Signal Strength" blocks read the current strength directly; "Channel Signal Received With Strength" can compare it, so `<= 0` detects that the signal is gone.
+- **Hard Drive video library**: click Media in the computer screen to import videos from your PC (up to 100 MB each); videos are bound to the drive ID, follow the card to other computers and can be picked in CB Screen Control.
+- **Ponder and descriptions**: new Ponder tutorials and item descriptions for the Traveler and CB Screen; the Hard Drive's Ponder and description now cover variables, drive sequences and videos; the CB Screen tooltip and Ponder remind you to keep the screen group a rectangle or a square.
+- **Recipes**: the Traveler is now a Sequenced Assembly (Brass Ingot → Integrated Circuit → Tinted Glass → Integrated Circuit → Transmitter → Blaze Compute Chip → Brass Ingot, 100%); the CB Screen is a shaped recipe producing 3 per craft.
+
+---
+
 ## 1.1.3.4-beta
 
 > 测试版（Beta）：新增「瞄准火控单位的落点」瞄准子积木，落点预测可正确附着物理结构；发信积木合并持续时间，并修复多频道串扰、多组开关互顶与信号无法被覆盖；编程界面叠加层层级修正。

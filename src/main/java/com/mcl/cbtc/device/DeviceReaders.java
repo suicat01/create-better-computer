@@ -38,6 +38,7 @@ final class DeviceReaders {
                     : 0;
             case TYPEWRITER -> 0;
             case SPEAKER -> 0;
+            case TRAVELER -> 0;
             case LECTURE_STONE -> 0;
             case NAV_TABLE -> 0;
             case TARGET_LOCATOR -> 0;

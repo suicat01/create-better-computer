@@ -158,6 +158,19 @@ public class CBComputerBlock extends Block implements EntityBlock, IWrenchable {
         }
     }
 
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState,
+                            boolean movedByPiston) {
+        // 只在方块类型真的变了（被拆 / 被替换）时处理；开关机、动画帧切换同属一个方块，
+        // 它们也会触发 onRemove，不能当成拆除。
+        if (!level.isClientSide && !state.is(newState.getBlock())) {
+            if (level.getBlockEntity(pos) instanceof CBComputerBlockEntity computer) {
+                computer.onBlockRemoved();
+            }
+        }
+        super.onRemove(state, level, pos, newState, movedByPiston);
+    }
+
     @Nullable
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {

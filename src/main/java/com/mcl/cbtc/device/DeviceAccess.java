@@ -88,6 +88,7 @@ final class DeviceAccess {
             case GEARBOX -> be instanceof com.mcl.cbtc.blockentity.CBGearboxBlockEntity;
             case SPEED_CONTROLLER -> be instanceof com.mcl.cbtc.blockentity.SmartSpeedControllerBlockEntity;
             case SPEAKER -> be instanceof com.mcl.cbtc.blockentity.CBSpeakerBlockEntity;
+            case TRAVELER -> be instanceof com.mcl.cbtc.blockentity.TravelerBlockEntity;
             case LECTURE_STONE -> be instanceof com.mcl.cbtc.blockentity.LectureStoneBlockEntity;
             case INFO_TRANSMITTER -> be instanceof com.mcl.cbtc.blockentity.InfoTransmitterBlockEntity;
             case DIAGRAM_SENSOR -> be instanceof com.mcl.cbtc.blockentity.DiagramSensorBlockEntity && hasSable();

@@ -1,0 +1,244 @@
+{
+    "variants":  {
+                     "facing=north,up=false,down=false,left=false,right=false":  {
+                                                                                     "model":  "cbtc:block/cb_screen_single"
+                                                                                 },
+                     "facing=north,up=true,down=false,left=false,right=false":  {
+                                                                                    "model":  "cbtc:block/cb_screen_missing_top"
+                                                                                },
+                     "facing=north,up=false,down=true,left=false,right=false":  {
+                                                                                    "model":  "cbtc:block/cb_screen_missing_bottom"
+                                                                                },
+                     "facing=north,up=true,down=true,left=false,right=false":  {
+                                                                                   "model":  "cbtc:block/cb_screen_vertical"
+                                                                               },
+                     "facing=north,up=false,down=false,left=true,right=false":  {
+                                                                                    "model":  "cbtc:block/cb_screen_missing_left"
+                                                                                },
+                     "facing=north,up=true,down=false,left=true,right=false":  {
+                                                                                   "model":  "cbtc:block/cb_screen_bottom_right"
+                                                                               },
+                     "facing=north,up=false,down=true,left=true,right=false":  {
+                                                                                   "model":  "cbtc:block/cb_screen_top_right"
+                                                                               },
+                     "facing=north,up=true,down=true,left=true,right=false":  {
+                                                                                  "model":  "cbtc:block/cb_screen_right"
+                                                                              },
+                     "facing=north,up=false,down=false,left=false,right=true":  {
+                                                                                    "model":  "cbtc:block/cb_screen_missing_right"
+                                                                                },
+                     "facing=north,up=true,down=false,left=false,right=true":  {
+                                                                                   "model":  "cbtc:block/cb_screen_bottom_left"
+                                                                               },
+                     "facing=north,up=false,down=true,left=false,right=true":  {
+                                                                                   "model":  "cbtc:block/cb_screen_top_left"
+                                                                               },
+                     "facing=north,up=true,down=true,left=false,right=true":  {
+                                                                                  "model":  "cbtc:block/cb_screen_left"
+                                                                              },
+                     "facing=north,up=false,down=false,left=true,right=true":  {
+                                                                                   "model":  "cbtc:block/cb_screen_horizontal"
+                                                                               },
+                     "facing=north,up=true,down=false,left=true,right=true":  {
+                                                                                  "model":  "cbtc:block/cb_screen_bottom"
+                                                                              },
+                     "facing=north,up=false,down=true,left=true,right=true":  {
+                                                                                  "model":  "cbtc:block/cb_screen_top"
+                                                                              },
+                     "facing=north,up=true,down=true,left=true,right=true":  {
+                                                                                 "model":  "cbtc:block/cb_screen_center"
+                                                                             },
+                     "facing=east,up=false,down=false,left=false,right=false":  {
+                                                                                    "model":  "cbtc:block/cb_screen_single",
+                                                                                    "y":  90
+                                                                                },
+                     "facing=east,up=true,down=false,left=false,right=false":  {
+                                                                                   "model":  "cbtc:block/cb_screen_missing_top",
+                                                                                   "y":  90
+                                                                               },
+                     "facing=east,up=false,down=true,left=false,right=false":  {
+                                                                                   "model":  "cbtc:block/cb_screen_missing_bottom",
+                                                                                   "y":  90
+                                                                               },
+                     "facing=east,up=true,down=true,left=false,right=false":  {
+                                                                                  "model":  "cbtc:block/cb_screen_vertical",
+                                                                                  "y":  90
+                                                                              },
+                     "facing=east,up=false,down=false,left=true,right=false":  {
+                                                                                   "model":  "cbtc:block/cb_screen_missing_left",
+                                                                                   "y":  90
+                                                                               },
+                     "facing=east,up=true,down=false,left=true,right=false":  {
+                                                                                  "model":  "cbtc:block/cb_screen_bottom_right",
+                                                                                  "y":  90
+                                                                              },
+                     "facing=east,up=false,down=true,left=true,right=false":  {
+                                                                                  "model":  "cbtc:block/cb_screen_top_right",
+                                                                                  "y":  90
+                                                                              },
+                     "facing=east,up=true,down=true,left=true,right=false":  {
+                                                                                 "model":  "cbtc:block/cb_screen_right",
+                                                                                 "y":  90
+                                                                             },
+                     "facing=east,up=false,down=false,left=false,right=true":  {
+                                                                                   "model":  "cbtc:block/cb_screen_missing_right",
+                                                                                   "y":  90
+                                                                               },
+                     "facing=east,up=true,down=false,left=false,right=true":  {
+                                                                                  "model":  "cbtc:block/cb_screen_bottom_left",
+                                                                                  "y":  90
+                                                                              },
+                     "facing=east,up=false,down=true,left=false,right=true":  {
+                                                                                  "model":  "cbtc:block/cb_screen_top_left",
+                                                                                  "y":  90
+                                                                              },
+                     "facing=east,up=true,down=true,left=false,right=true":  {
+                                                                                 "model":  "cbtc:block/cb_screen_left",
+                                                                                 "y":  90
+                                                                             },
+                     "facing=east,up=false,down=false,left=true,right=true":  {
+                                                                                  "model":  "cbtc:block/cb_screen_horizontal",
+                                                                                  "y":  90
+                                                                              },
+                     "facing=east,up=true,down=false,left=true,right=true":  {
+                                                                                 "model":  "cbtc:block/cb_screen_bottom",
+                                                                                 "y":  90
+                                                                             },
+                     "facing=east,up=false,down=true,left=true,right=true":  {
+                                                                                 "model":  "cbtc:block/cb_screen_top",
+                                                                                 "y":  90
+                                                                             },
+                     "facing=east,up=true,down=true,left=true,right=true":  {
+                                                                                "model":  "cbtc:block/cb_screen_center",
+                                                                                "y":  90
+                                                                            },
+                     "facing=south,up=false,down=false,left=false,right=false":  {
+                                                                                     "model":  "cbtc:block/cb_screen_single",
+                                                                                     "y":  180
+                                                                                 },
+                     "facing=south,up=true,down=false,left=false,right=false":  {
+                                                                                    "model":  "cbtc:block/cb_screen_missing_top",
+                                                                                    "y":  180
+                                                                                },
+                     "facing=south,up=false,down=true,left=false,right=false":  {
+                                                                                    "model":  "cbtc:block/cb_screen_missing_bottom",
+                                                                                    "y":  180
+                                                                                },
+                     "facing=south,up=true,down=true,left=false,right=false":  {
+                                                                                   "model":  "cbtc:block/cb_screen_vertical",
+                                                                                   "y":  180
+                                                                               },
+                     "facing=south,up=false,down=false,left=true,right=false":  {
+                                                                                    "model":  "cbtc:block/cb_screen_missing_left",
+                                                                                    "y":  180
+                                                                                },
+                     "facing=south,up=true,down=false,left=true,right=false":  {
+                                                                                   "model":  "cbtc:block/cb_screen_bottom_right",
+                                                                                   "y":  180
+                                                                               },
+                     "facing=south,up=false,down=true,left=true,right=false":  {
+                                                                                   "model":  "cbtc:block/cb_screen_top_right",
+                                                                                   "y":  180
+                                                                               },
+                     "facing=south,up=true,down=true,left=true,right=false":  {
+                                                                                  "model":  "cbtc:block/cb_screen_right",
+                                                                                  "y":  180
+                                                                              },
+                     "facing=south,up=false,down=false,left=false,right=true":  {
+                                                                                    "model":  "cbtc:block/cb_screen_missing_right",
+                                                                                    "y":  180
+                                                                                },
+                     "facing=south,up=true,down=false,left=false,right=true":  {
+                                                                                   "model":  "cbtc:block/cb_screen_bottom_left",
+                                                                                   "y":  180
+                                                                               },
+                     "facing=south,up=false,down=true,left=false,right=true":  {
+                                                                                   "model":  "cbtc:block/cb_screen_top_left",
+                                                                                   "y":  180
+                                                                               },
+                     "facing=south,up=true,down=true,left=false,right=true":  {
+                                                                                  "model":  "cbtc:block/cb_screen_left",
+                                                                                  "y":  180
+                                                                              },
+                     "facing=south,up=false,down=false,left=true,right=true":  {
+                                                                                   "model":  "cbtc:block/cb_screen_horizontal",
+                                                                                   "y":  180
+                                                                               },
+                     "facing=south,up=true,down=false,left=true,right=true":  {
+                                                                                  "model":  "cbtc:block/cb_screen_bottom",
+                                                                                  "y":  180
+                                                                              },
+                     "facing=south,up=false,down=true,left=true,right=true":  {
+                                                                                  "model":  "cbtc:block/cb_screen_top",
+                                                                                  "y":  180
+                                                                              },
+                     "facing=south,up=true,down=true,left=true,right=true":  {
+                                                                                 "model":  "cbtc:block/cb_screen_center",
+                                                                                 "y":  180
+                                                                             },
+                     "facing=west,up=false,down=false,left=false,right=false":  {
+                                                                                    "model":  "cbtc:block/cb_screen_single",
+                                                                                    "y":  270
+                                                                                },
+                     "facing=west,up=true,down=false,left=false,right=false":  {
+                                                                                   "model":  "cbtc:block/cb_screen_missing_top",
+                                                                                   "y":  270
+                                                                               },
+                     "facing=west,up=false,down=true,left=false,right=false":  {
+                                                                                   "model":  "cbtc:block/cb_screen_missing_bottom",
+                                                                                   "y":  270
+                                                                               },
+                     "facing=west,up=true,down=true,left=false,right=false":  {
+                                                                                  "model":  "cbtc:block/cb_screen_vertical",
+                                                                                  "y":  270
+                                                                              },
+                     "facing=west,up=false,down=false,left=true,right=false":  {
+                                                                                   "model":  "cbtc:block/cb_screen_missing_left",
+                                                                                   "y":  270
+                                                                               },
+                     "facing=west,up=true,down=false,left=true,right=false":  {
+                                                                                  "model":  "cbtc:block/cb_screen_bottom_right",
+                                                                                  "y":  270
+                                                                              },
+                     "facing=west,up=false,down=true,left=true,right=false":  {
+                                                                                  "model":  "cbtc:block/cb_screen_top_right",
+                                                                                  "y":  270
+                                                                              },
+                     "facing=west,up=true,down=true,left=true,right=false":  {
+                                                                                 "model":  "cbtc:block/cb_screen_right",
+                                                                                 "y":  270
+                                                                             },
+                     "facing=west,up=false,down=false,left=false,right=true":  {
+                                                                                   "model":  "cbtc:block/cb_screen_missing_right",
+                                                                                   "y":  270
+                                                                               },
+                     "facing=west,up=true,down=false,left=false,right=true":  {
+                                                                                  "model":  "cbtc:block/cb_screen_bottom_left",
+                                                                                  "y":  270
+                                                                              },
+                     "facing=west,up=false,down=true,left=false,right=true":  {
+                                                                                  "model":  "cbtc:block/cb_screen_top_left",
+                                                                                  "y":  270
+                                                                              },
+                     "facing=west,up=true,down=true,left=false,right=true":  {
+                                                                                 "model":  "cbtc:block/cb_screen_left",
+                                                                                 "y":  270
+                                                                             },
+                     "facing=west,up=false,down=false,left=true,right=true":  {
+                                                                                  "model":  "cbtc:block/cb_screen_horizontal",
+                                                                                  "y":  270
+                                                                              },
+                     "facing=west,up=true,down=false,left=true,right=true":  {
+                                                                                 "model":  "cbtc:block/cb_screen_bottom",
+                                                                                 "y":  270
+                                                                             },
+                     "facing=west,up=false,down=true,left=true,right=true":  {
+                                                                                 "model":  "cbtc:block/cb_screen_top",
+                                                                                 "y":  270
+                                                                             },
+                     "facing=west,up=true,down=true,left=true,right=true":  {
+                                                                                "model":  "cbtc:block/cb_screen_center",
+                                                                                "y":  270
+                                                                            }
+                 }
+}

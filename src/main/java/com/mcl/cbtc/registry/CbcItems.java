@@ -55,6 +55,12 @@ public final class CbcItems {
                     CbcBlocks.SPEAKER.get(), CbcBlockEntities.SPEAKER::get,
                     new Item.Properties()));
 
+    public static final DeferredItem<BlockItem> CB_SCREEN =
+            ITEMS.registerSimpleBlockItem(CbcBlocks.CB_SCREEN);
+
+    public static final DeferredItem<BlockItem> TRAVELER =
+            ITEMS.registerSimpleBlockItem(CbcBlocks.TRAVELER);
+
     public static final DeferredItem<BlockItem> LECTURE_STONE =
             ITEMS.registerSimpleBlockItem(CbcBlocks.LECTURE_STONE);
 

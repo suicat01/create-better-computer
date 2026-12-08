@@ -231,9 +231,8 @@ public final class LinkEndpoint {
             if (joined || level == null || level.isClientSide) {
                 return;
             }
-            if (key.getFirst().getStack().isEmpty() && key.getSecond().getStack().isEmpty()) {
-                return;
-            }
+            // 不能跳过两个频率都为空的频道：空物品在机械动力里本身就是有效的空气频道，
+            // 两个窗口留空也应该能正常收发信号。
             Create.REDSTONE_LINK_NETWORK_HANDLER.addToNetwork(level, this);
             joined = true;
         }
@@ -245,8 +244,14 @@ public final class LinkEndpoint {
             }
             joined = false;
             Create.REDSTONE_LINK_NETWORK_HANDLER.removeFromNetwork(level, this);
-            if (level.getBlockEntity(pos) instanceof CBComputerBlockEntity computer) {
-                computer.onWirelessRedstoneReceived(keyKey(key), 0);
+            // 这里不能用 getBlockEntity：区块卸载时它会同步把区块加载回来，
+            // 让保存世界陷入"卸载→加载"的死循环。只用已加载的区块做回调。
+            if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+                net.minecraft.world.level.chunk.LevelChunk chunk = serverLevel.getChunkSource()
+                        .getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+                if (chunk != null && chunk.getBlockEntity(pos) instanceof CBComputerBlockEntity computer) {
+                    computer.onWirelessRedstoneReceived(keyKey(key), 0);
+                }
             }
         }
 

@@ -76,6 +76,17 @@ neoForge {
 
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            // 开发环境：legacy classpath 的模块合并会过滤掉 LWJGL 原生库资源，
+            // 直接把解出的 dll 目录放进 java.library.path，System.loadLibrary 会优先命中。
+            // 必须用正斜杠：argfile 里的反斜杠会被双重转义，导致路径不可访问。
+            systemProperty 'java.library.path',
+                    layout.buildDirectory.dir('lwjgl-natives').get().asFile.absolutePath.replace('\\', '/')
+            // 本机系统 Temp 目录对 Java 进程不可写（AccessDenied），
+            // LWJGL / JNA 解压原生库都会失败；改用工程内的可写目录。
+            systemProperty 'java.io.tmpdir',
+                    layout.buildDirectory.dir('tmp').get().asFile.absolutePath.replace('\\', '/')
+            systemProperty 'jna.tmpdir',
+                    layout.buildDirectory.dir('tmp').get().asFile.absolutePath.replace('\\', '/')
         }
 
         server {
@@ -149,6 +160,15 @@ dependencies {
     // 进程内朗读：JNA 的 COM 绑定直接调用 Windows SAPI5，不启动外部进程
     implementation files('libs/jna-5.14.0.jar')
     implementation files('libs/jna-platform-5.14.0.jar')
+    // CB 屏幕：纯 Java 的 MP4/H.264 解码（客户端上传时降分辨率/降帧率）
+    implementation files('libs/jcodec-0.2.5.jar')
+    implementation files('libs/jcodec-javase-0.2.5.jar')
+    // CB 屏幕：原生 FFmpeg 解码（JavaCV 绑定，Windows x64）；加载失败时回退到 jcodec
+    implementation files('libs/javacv/javacv-1.5.14.jar')
+    implementation files('libs/javacv/ffmpeg-8.1.2-1.5.14.jar')
+    implementation files('libs/javacv/ffmpeg-8.1.2-1.5.14-windows-x86_64.jar')
+    implementation files('libs/javacv/javacpp-1.5.14.jar')
+    implementation files('libs/javacv/javacpp-1.5.14-windows-x86_64.jar')
 
     // 航空学联动（软依赖）：编译期可见，运行期由 syncRunMods 放进 run/mods。
     // 代码里必须用反射/类存在性判断访问，保证未安装航空学时本模组照常加载。
@@ -267,6 +287,115 @@ publishing {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+}
+
+// JCodec 没有对应的 NeoForge mod，直接展开进本模组 jar，避免要求玩家额外安装。
+tasks.named('jar', Jar).configure {
+    from(zipTree('libs/jcodec-0.2.5.jar')) { exclude 'META-INF/**' }
+    from(zipTree('libs/jcodec-javase-0.2.5.jar')) { exclude 'META-INF/**' }
+    // 原生 FFmpeg：把 Java 绑定和 Windows x64 dll 一起展开进模组 jar
+    from(zipTree('libs/javacv/javacv-1.5.14.jar')) {
+        exclude 'META-INF/**'
+        exclude 'module-info.class'
+    }
+    from(zipTree('libs/javacv/ffmpeg-8.1.2-1.5.14.jar')) {
+        exclude 'META-INF/**'
+        exclude 'module-info.class'
+    }
+    from(zipTree('libs/javacv/ffmpeg-8.1.2-1.5.14-windows-x86_64.jar')) {
+        exclude 'META-INF/**'
+        exclude 'module-info.class'
+    }
+    from(zipTree('libs/javacv/javacpp-1.5.14.jar')) {
+        exclude 'META-INF/**'
+        exclude 'module-info.class'
+    }
+    from(zipTree('libs/javacv/javacpp-1.5.14-windows-x86_64.jar')) {
+        exclude 'META-INF/**'
+        exclude 'module-info.class'
+    }
+}
+
+// 开发环境：JavaCV 的 module-info 会声明 libfreenect/opencv 等一堆用不到的模块，
+// BootstrapLauncher 解析时会直接失败。合并成一个去掉了 module-info 的普通 jar。
+def javacvJarNames = [
+        'javacv-1.5.14.jar',
+        'ffmpeg-8.1.2-1.5.14.jar',
+        'ffmpeg-8.1.2-1.5.14-windows-x86_64.jar',
+        'javacpp-1.5.14.jar',
+        'javacpp-1.5.14-windows-x86_64.jar'
+]
+def mergedJavacvJar = layout.buildDirectory.file('javacv/javacv-merged.jar')
+tasks.register('mergeJavaCv', Jar) {
+    archiveFileName = 'javacv-merged.jar'
+    destinationDirectory = layout.buildDirectory.dir('javacv')
+    javacvJarNames.each { name ->
+        from(zipTree("libs/javacv/${name}")) {
+            exclude 'META-INF/**'
+            exclude 'module-info.class'
+        }
+    }
+}
+
+// 开发环境：jcodec 和 jcodec-javase 的 org.jcodec.scale 是拆分包，
+// 作为两个自动模块加载时 AWTUtil 会 NoClassDefFoundError；合并成一个 jar 再进 classpath。
+def mergedJcodecJar = layout.buildDirectory.file('jcodec/jcodec-merged.jar')
+tasks.register('mergeJcodec', Jar) {
+    archiveFileName = 'jcodec-merged.jar'
+    destinationDirectory = layout.buildDirectory.dir('jcodec')
+    from(zipTree('libs/jcodec-0.2.5.jar')) { exclude 'META-INF/**' }
+    from(zipTree('libs/jcodec-javase-0.2.5.jar')) { exclude 'META-INF/**' }
+}
+
+// 开发环境：ModDevGradle 不会把 libs 里的普通 jar 写进 legacy classpath。
+// JCodec 不是 mod，若只放在 -cp 上，模组类加载器看不到它，会在读取视频时报
+// NoClassDefFoundError。这里在生成 legacy classpath 后把合并后的 JCodec 追加进去。
+def jcodecJarNames = ['jcodec-0.2.5.jar', 'jcodec-javase-0.2.5.jar']
+def clientLegacyClasspathFile = layout.buildDirectory.file('moddev/clientLegacyClasspath.txt')
+tasks.matching { it.name == 'writeClientLegacyClasspath' }.configureEach {
+    dependsOn 'mergeJcodec'
+    dependsOn 'mergeJavaCv'
+    // 关掉构建缓存，保证 doLast 每次都会执行（缓存命中会跳过任务动作）
+    outputs.cacheIf { false }
+    doLast {
+        def outFile = clientLegacyClasspathFile.get().asFile
+        if (!outFile.isFile()) {
+            return
+        }
+        // 必须去掉空行：BootstrapLauncher 会把空行解析成当前目录（run），
+        // 进而把 run/.mixin.out 当成包名扫描，导致启动直接崩溃。
+        def lines = outFile.getText('UTF-8').readLines()
+                .collect { it.trim() }
+                .findAll { !it.isEmpty() }
+        // 先移除拆开的两个 jar，再放入合并后的单 jar，避免 split package
+        lines.removeAll { line -> jcodecJarNames.any { name -> line.endsWith(name) } }
+        def merged = mergedJcodecJar.get().asFile.absolutePath
+        if (!lines.contains(merged)) {
+            lines.add(merged)
+        }
+        // JavaCV / FFmpeg 同样是普通 jar，需要显式加入 legacy classpath
+        lines.removeAll { line -> javacvJarNames.any { name -> line.endsWith(name) } }
+        def mergedJavacv = mergedJavacvJar.get().asFile.absolutePath
+        if (!lines.contains(mergedJavacv)) {
+            lines.add(mergedJavacv)
+        }
+        outFile.setText(lines.join(System.lineSeparator()) + System.lineSeparator(), 'UTF-8')
+    }
+}
+
+// 开发环境：把 amd64 的 LWJGL 原生 dll 解到固定目录。
+// legacy classpath 的模块合并会过滤掉原生资源，配合 org.lwjgl.librarypath 直接加载。
+var extractLwjglNatives = tasks.register('extractLwjglNatives', Sync) {
+    into layout.buildDirectory.dir('lwjgl-natives')
+    from(configurations.runtimeClasspath.filter { it.name ==~ /lwjgl.*-natives-windows\.jar$/ }
+            .collect { zipTree(it) }) {
+        include '**/*.dll'
+        eachFile { details -> details.path = details.name }
+        includeEmptyDirs = false
+    }
+}
+tasks.matching { it.name == 'runClient' }.configureEach {
+    dependsOn extractLwjglNatives
 }
 
 // 资源里含中文（语言文件、mods.toml），统一按 UTF-8 过滤与拷贝，避免在 GBK 环境下产生乱码

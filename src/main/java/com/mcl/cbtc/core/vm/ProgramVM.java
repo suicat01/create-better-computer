@@ -72,6 +72,10 @@ public final class ProgramVM {
     private int listeningTicks;
     /** "当…时"积木上一次判断时条件是否成立，用于只在上跳沿触发。 */
     private final Map<Integer, Boolean> conditionArmed = new HashMap<>();
+    /** 分身事件已经触发过的分身编号：事件积木 id → 已触发过的编号。 */
+    private final Map<Integer, java.util.Set<String>> cloneSeen = new HashMap<>();
+    /** 当前执行流代表的分身编号；空串表示不在分身事件里。 */
+    private String activeCloneId = "";
     /**
      * 正在运行的齿轮箱积木：积木 id → 模式。
      * <p>
@@ -104,18 +108,18 @@ public final class ProgramVM {
     }
 
     public void setProgram(Program program) {
+        setProgram(program, true);
+    }
+
+    /**
+     * @param armStart 是否在下一次 tick 触发 on_run / on_start。
+     *                 移动结构会反复 onLoad 方块实体，重复 armed 会让程序每刻重跑，
+     *                 不断重建屏幕媒体并把区块标脏，保存世界就会卡住。
+     */
+    public void setProgram(Program program, boolean armStart) {
         this.program = program;
         reset();
-        // 结构 dump：排查"积木看着连上了、实际没连上"这类问题时直接看日志即可
-        if (!program.isEmpty()) {
-            LOGGER.info("装载程序：{}", program.summary());
-            for (Node n : program.nodes()) {
-                LOGGER.info("  积木 #{} {} 参数={}", n.id(), n.typeId(), n.params());
-            }
-            for (Wire w : program.wires()) {
-                LOGGER.info("  连线 #{}:{} -> #{}:{}", w.fromNode(), w.fromPort(), w.toNode(), w.toPort());
-            }
-        }
+        startFlowArmed = armStart;
     }
 
     public long currentTick() {
@@ -160,6 +164,8 @@ public final class ProgramVM {
         lastChatSeenTick = -1;
         listeningTicks = 0;
         conditionArmed.clear();
+        cloneSeen.clear();
+        activeCloneId = "";
         gearboxRuns.clear();
         jogRunTicks.clear();
         wirelessStrength = 0;
@@ -171,6 +177,7 @@ public final class ProgramVM {
     public void tick(long tick) {
         this.currentTick = tick;
         lastExecutingNode = -1;
+        activeCloneId = "";
         if (program.nodes().isEmpty()) {
             return;
         }
@@ -215,6 +222,25 @@ public final class ProgramVM {
                 Flow flow = new Flow();
                 flow.enter(program, node.id(), "exec");
                 flows.add(flow);
+            }
+        }
+        // "媒体分身存在时"：每个新创建的分身触发一次，并把分身编号带进执行流
+        for (Node node : program.nodesOfType("screen_media_clone_event")) {
+            String source = node.param("number").trim();
+            if (source.isEmpty()) {
+                continue;
+            }
+            java.util.List<String> clones = host.screenCloneIds(source);
+            java.util.Set<String> seen = cloneSeen.computeIfAbsent(node.id(),
+                    ignored -> new java.util.HashSet<>());
+            seen.retainAll(clones);
+            for (String clone : clones) {
+                if (seen.add(clone)) {
+                    Flow flow = new Flow();
+                    flow.cloneId = clone;
+                    flow.enter(program, node.id(), "exec");
+                    flows.add(flow);
+                }
             }
         }
         // "当打字机按下某键时"：只在按下的那一刻触发一次，按住多久都不会重复。
@@ -612,18 +638,22 @@ public final class ProgramVM {
         return wirelessByChannel.getOrDefault(key, 0);
     }
 
-    /** 与 LinkEndpoint 保持一致：空串按红石粉处理，用"红物品|蓝物品"做键。 */
+    /** 与 LinkEndpoint 保持一致：留空即原生空气频道，用"红物品|蓝物品"做键。 */
     private static String channelKey(String first, String second) {
         return itemKey(first) + "|" + itemKey(second);
     }
 
     private static String itemKey(String id) {
-        return id == null || id.isBlank() ? "minecraft:redstone" : id;
+        String key = id == null ? "" : id.trim();
+        // 与机械动力原生一致：空物品本身就是一个有效频道（空气），
+        // 留空等于把频率槽空着，仍然可以收发信号。
+        return key.isEmpty() || "air".equals(key) ? "minecraft:air" : key;
     }
 
     // ---------------------------------------------------------------- 执行流
 
     private void stepFlow(Flow flow) {
+        activeCloneId = flow.cloneId;
         int steps = 0;
         while (!flow.done && flow.waitTicks <= 0) {
             // 兜底：单条执行流每 tick 最多推进这么多积木。
@@ -1093,6 +1123,14 @@ public final class ProgramVM {
                 host.setLinkStrength((int) eval(node, "strength", EVAL_DEPTH).asNumber());
                 return "exec";
             }
+            case "computer_shutdown" -> {
+                host.shutdownComputer();
+                return "exec";
+            }
+            case "computer_restart" -> {
+                host.restartComputer();
+                return "exec";
+            }
             case "redstone_send" -> {
                 // 持续时间按刻计：空框或接 0 都按最短 1 刻处理
                 host.sendWirelessRedstone(node.param("channel"), node.param("channel2"),
@@ -1130,6 +1168,125 @@ public final class ProgramVM {
                         eval(node, "text", EVAL_DEPTH).asText());
                 return "exec";
             }
+            case "screen_media_place" -> {
+                String number = mediaRef(node, "number");
+                if (number.isEmpty()) {
+                    return "exec";
+                }
+                double volume = node.param("volume").isBlank() ? 1.0D : numberOrParam(node, "volume");
+                int range = node.param("range").isBlank() ? 0 : (int) numberOrParam(node, "range");
+                double speed = node.param("speed").isBlank() ? 1.0D : numberOrParam(node, "speed");
+                host.placeScreenMedia(node.param("screen").trim(), node.param("video").trim(),
+                        textOrParam(node, "transform"), node.param("audio").trim(),
+                        number, volume, range, speed);
+                return "exec";
+            }
+            case "screen_text" -> {
+                String number = mediaRef(node, "number");
+                if (number.isEmpty()) {
+                    return "exec";
+                }
+                double size = node.param("size").isBlank() ? 16.0D : numberOrParam(node, "size");
+                String outline = node.param("outline").trim();
+                host.displayScreenText(node.param("screen").trim(), textOrParam(node, "text"),
+                        textOrParam(node, "transform"), node.param("color"),
+                        "是".equals(outline) || "true".equalsIgnoreCase(outline),
+                        node.param("outlineColor"),
+                        (int) Math.max(1, Math.min(256, size)),
+                        number);
+                return "exec";
+            }
+            case "screen_media_audio" -> {
+                String number = mediaRef(node, "number");
+                if (number.isEmpty()) {
+                    return "exec";
+                }
+                double volume = node.param("volume").isBlank() ? 1.0D : numberOrParam(node, "volume");
+                int range = node.param("range").isBlank() ? 0 : (int) numberOrParam(node, "range");
+                host.setScreenMediaAudio(number, volume, range);
+                return "exec";
+            }
+            case "screen_media_visible" -> {
+                String number = mediaRef(node, "number");
+                if (number.isEmpty()) {
+                    return "exec";
+                }
+                host.setScreenMediaHidden(number, "hide".equalsIgnoreCase(node.param("state").trim()));
+                return "exec";
+            }
+            case "screen_media_replace_video" -> {
+                String number = mediaRef(node, "number");
+                if (number.isEmpty()) {
+                    return "exec";
+                }
+                host.replaceScreenMediaVideo(node.param("video").trim(), number);
+                return "exec";
+            }
+            case "screen_media_replace_text" -> {
+                String number = mediaRef(node, "number");
+                if (number.isEmpty()) {
+                    return "exec";
+                }
+                host.replaceScreenMediaText(textOrParam(node, "text"), number);
+                return "exec";
+            }
+            case "screen_media_play" -> {
+                String number = mediaRef(node, "number");
+                if (number.isEmpty()) {
+                    return "exec";
+                }
+                host.setScreenMediaPlaying(number, !"pause".equalsIgnoreCase(node.param("state").trim()));
+                return "exec";
+            }
+            case "screen_media_move" -> {
+                String number = mediaRef(node, "number");
+                if (number.isEmpty()) {
+                    return "exec";
+                }
+                host.moveScreenMedia(number, textOrParam(node, "transform"));
+                return "exec";
+            }
+            case "screen_media_nudge" -> {
+                String number = mediaRef(node, "number");
+                if (number.isEmpty()) {
+                    return "exec";
+                }
+                host.nudgeScreenMedia(number, numberOrParam(node, "angle"),
+                        numberOrParam(node, "distance"),
+                        "media".equalsIgnoreCase(node.param("frame").trim()));
+                return "exec";
+            }
+            case "screen_media_remove" -> {
+                String number = mediaRef(node, "number");
+                if (number.isEmpty()) {
+                    return "exec";
+                }
+                host.removeScreenMedia(number);
+                return "exec";
+            }
+            case "screen_media_seek" -> {
+                String number = mediaRef(node, "number");
+                if (number.isEmpty()) {
+                    return "exec";
+                }
+                host.seekScreenMedia(number, numberOrParam(node, "seconds"));
+                return "exec";
+            }
+            case "screen_media_rotate" -> {
+                String number = mediaRef(node, "number");
+                if (number.isEmpty()) {
+                    return "exec";
+                }
+                host.rotateScreenMedia(number, numberOrParam(node, "angle"));
+                return "exec";
+            }
+            case "screen_media_clone" -> {
+                String number = mediaRef(node, "number");
+                if (!number.isEmpty()) {
+                    host.cloneScreenMedia(number);
+                }
+                return "exec";
+            }
             case "packager_send" -> {
                 int count = (int) Math.max(1, Math.min(100000, numberOrParam(node, "count")));
                 host.sendPackage(node.param("item"), count, textOrParam(node, "address"));
@@ -1142,6 +1299,11 @@ public final class ProgramVM {
                 return null;
             }
         }
+    }
+
+    /** 媒体编号参数：可以是数字、文字或「此分身」；空串表示不可用，调用方应跳过整块积木。 */
+    private String mediaRef(Node node, String port) {
+        return textOrParam(node, port).trim();
     }
 
     private static int parseInt(String s) {
@@ -1221,6 +1383,20 @@ public final class ProgramVM {
             case "const_number" -> com.mcl.cbtc.core.Amounts.num(source.param("value"));
             case "const_infinity" -> Value.of(Double.POSITIVE_INFINITY);
             case "const_text" -> Value.of(source.param("value"));
+            case "screen_media_position" -> {
+                String number = mediaRef(source, "number");
+                yield !number.isEmpty() ? Value.of(host.screenMediaTransform(number))
+                        : Value.of("0.5,0.5,0,1,0,0.5,0.5,0");
+            }
+            case "screen_pos" -> {
+                String fill = source.param("fill").trim();
+                yield Value.of(host.screenPositionTransform(
+                        numberOrParam(source, "x"), numberOrParam(source, "y"),
+                        numberOrParam(source, "rotation"), numberOrParam(source, "scale"),
+                        (int) numberOrParam(source, "layer"),
+                        "是".equals(fill) || "true".equalsIgnoreCase(fill),
+                        numberOrParam(source, "anchorX"), numberOrParam(source, "anchorY")));
+            }
             case "text_join" -> Value.of(joinText(source, depth));
             case "warehouse_free_space" -> Value.of(host.warehouseFreeSpace());
             case "warehouse_capacity" -> Value.of(host.warehouseCapacity());
@@ -1300,6 +1476,9 @@ public final class ProgramVM {
             case "redstone_received" -> Value.of(receivedStrength(source) > 0);
             case "redstone_received_compare" -> Value.of(
                     compare(source.param("op"), receivedStrength(source), numberOrParam(source, "strength")).asBool());
+            case "channel_signal_strength" -> Value.of(receivedStrength(source));
+            case "cable_signal_strength" -> Value.of(host.readCableSignal(
+                    (int) Math.max(1, Math.min(64, numberOrParam(source, "serial")))));
             case "broadcast_received" -> Value.of(receivedBroadcast(source));
             case "lan_received" -> Value.of(receivedLanBroadcast(source));
             case "lan_var_get" -> host.lanVariable(source.param("network").trim(), source.param("name").trim());
@@ -1315,6 +1494,31 @@ public final class ProgramVM {
                     "target_" + source.param("axis").toLowerCase()));
             case "nav_table_distance" -> Value.of(host.readNavTable(source.param("device"), "distance"));
             case "info_receive" -> host.infoLine(source.param("device"), source.param("line"));
+            case "screen_media_touch" -> {
+                String first = mediaRef(source, "number");
+                String second = mediaRef(source, "number2");
+                yield Value.of(!first.isEmpty() && !second.isEmpty() && host.screenMediaTouching(
+                        first, "anchor".equalsIgnoreCase(source.param("mode1").trim()),
+                        second, "anchor".equalsIgnoreCase(source.param("mode2").trim())));
+            }
+            case "screen_media_edge" -> {
+                String number = mediaRef(source, "number");
+                yield Value.of(!number.isEmpty() && host.screenMediaTouchingEdge(
+                        number, "anchor".equalsIgnoreCase(source.param("mode").trim())));
+            }
+            case "screen_media_finished" -> {
+                String number = mediaRef(source, "number");
+                yield Value.of(!number.isEmpty() && host.screenMediaFinished(number));
+            }
+            case "screen_media_time" -> {
+                String number = mediaRef(source, "number");
+                yield Value.of(!number.isEmpty() ? host.screenMediaTime(number) : 0.0D);
+            }
+            case "screen_media_total" -> {
+                String number = mediaRef(source, "number");
+                yield Value.of(!number.isEmpty() ? host.screenMediaTotal(number) : 0.0D);
+            }
+            case "screen_media_clone_self" -> Value.of(activeCloneId);
             case "nav_bearing_angle" -> Value.of(host.readNavTable(source.param("device"), "bearing"));
             case "nav_bearing_direction" -> Value.of(directionOf(
                     host.readNavTable(source.param("device"), "bearing")).equals(source.param("direction")));
@@ -2184,6 +2388,8 @@ public final class ProgramVM {
 
     private static final class Flow {
         private int nextNode = -1;
+        /** 触发这条执行流的分身编号；空串表示普通执行流。 */
+        private String cloneId = "";
         private int waitTicks;
         /** 等待结束后是否要从下一块继续（固定时长等待用；条件等待需要重复检查条件）。 */
         private boolean resumeAfterWait;

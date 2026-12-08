@@ -22,6 +22,15 @@
 | `ritchiesprojectilelib-2.1.2+mc.1.21.1-neoforge.jar` | 是（运行期，CBC 的前置） | Ritchie's Projectile Library https://modrinth.com/mod/rpl |
 | `sentrymechanicalarm-neoforge-1.21.1-1.4.0-alpha.42.jar` | 是（编译，运行期软依赖） | Create: Sentry Mechanical Arm 上游只有源码，需自行 `gradlew build`：https://github.com/qwer854645/Create-SentryMechanicalArm1.21.1 |
 | `tacz-neoforge-1.21.1-1.2.0.jar` | 是（编译，运行期软依赖） | TaCZ 官方发布页 https://modrinth.com/mod/timeless-and-classics-zero （哨戒机械臂的前置） |
+| `jcodec-0.2.5.jar` | 是 | JCodec 官方仓库 https://github.com/jcodec/jcodec （CB屏幕视频解码） |
+| `jcodec-javase-0.2.5.jar` | 是 | JCodec 官方仓库（AWT 辅助） |
+| `javacv/javacv-1.5.14.jar` | 是 | JavaCV 官方发布 https://github.com/bytedeco/javacv （原生 FFmpeg 解码） |
+| `javacv/ffmpeg-8.1.2-1.5.14.jar` | 是 | JavaCV 官方发布，FFmpeg 的 Java 绑定 |
+| `javacv/ffmpeg-8.1.2-1.5.14-windows-x86_64.jar` | 是 | JavaCV 官方发布，Windows x64 原生库 |
+| `javacv/javacpp-1.5.14.jar` | 是 | JavaCV 官方发布，JavaCPP 运行时 |
+| `javacv/javacpp-1.5.14-windows-x86_64.jar` | 是 | JavaCV 官方发布，JavaCPP Windows x64 原生库 |
+
+`javacv/` 是 `libs/` 下的子目录，放入上表列出的五个文件即可。
 
 `aeronautics/` 子目录需要下列三个文件，均来自 Create Aeronautics 官方发布页 https://modrinth.com/mod/create-aeronautics （该整合包以嵌套 jar 形式分发，解开后取出）：
 
@@ -59,6 +68,15 @@ This repository does not include any third-party mod files. Before building, pla
 | `ritchiesprojectilelib-2.1.2+mc.1.21.1-neoforge.jar` | Yes (runtime, CBC dependency) | Ritchie's Projectile Library https://modrinth.com/mod/rpl |
 | `sentrymechanicalarm-neoforge-1.21.1-1.4.0-alpha.42.jar` | Yes (compile, soft at runtime) | Create: Sentry Mechanical Arm is source-only; build it with `gradlew build`: https://github.com/qwer854645/Create-SentryMechanicalArm1.21.1 |
 | `tacz-neoforge-1.21.1-1.2.0.jar` | Yes (compile, soft at runtime) | TaCZ https://modrinth.com/mod/timeless-and-classics-zero (dependency of the Sentry Mechanical Arm) |
+| `jcodec-0.2.5.jar` | Yes | JCodec https://github.com/jcodec/jcodec (CB Screen video decoding) |
+| `jcodec-javase-0.2.5.jar` | Yes | JCodec (AWT helpers) |
+| `javacv/javacv-1.5.14.jar` | Yes | JavaCV https://github.com/bytedeco/javacv (native FFmpeg decoding) |
+| `javacv/ffmpeg-8.1.2-1.5.14.jar` | Yes | JavaCV release, FFmpeg Java bindings |
+| `javacv/ffmpeg-8.1.2-1.5.14-windows-x86_64.jar` | Yes | JavaCV release, Windows x64 natives |
+| `javacv/javacpp-1.5.14.jar` | Yes | JavaCV release, JavaCPP runtime |
+| `javacv/javacpp-1.5.14-windows-x86_64.jar` | Yes | JavaCV release, JavaCPP Windows x64 natives |
+
+`javacv/` is a subdirectory of `libs/`; put the five files listed above into it.
 
 The `aeronautics/` subdirectory needs the following three files, all from the Create Aeronautics release https://modrinth.com/mod/create-aeronautics (distributed as nested jars; extract them):
 

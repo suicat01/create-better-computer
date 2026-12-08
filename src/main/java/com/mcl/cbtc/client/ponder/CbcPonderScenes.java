@@ -1,11 +1,14 @@
 package com.mcl.cbtc.client.ponder;
 
 import com.mcl.cbtc.CreateBetterComputer;
+import com.mcl.cbtc.block.CBScreenBlock;
+import com.mcl.cbtc.block.TravelerBlock;
 import com.mcl.cbtc.entity.SuperBlaze;
 import com.mcl.cbtc.registry.CbcBlocks;
 import com.mcl.cbtc.registry.CbcEntities;
 import com.mcl.cbtc.registry.CbcItems;
 import com.simibubi.create.AllBlocks;
+import com.simibubi.create.AllItems;
 import com.simibubi.create.content.kinetics.deployer.DeployerBlockEntity;
 import com.simibubi.create.foundation.ponder.CreateSceneBuilder;
 import net.createmod.catnip.math.Pointing;
@@ -28,6 +31,7 @@ import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
@@ -72,6 +76,10 @@ public final class CbcPonderScenes {
                 CbcPonderScenes::speaker, COMPUTER_TAG);
         helper.addStoryBoard(CreateBetterComputer.asResource("typewriter"), "typewriter",
                 CbcPonderScenes::typewriter, COMPUTER_TAG);
+        helper.addStoryBoard(CreateBetterComputer.asResource("cb_screen"), "cb_screen",
+                CbcPonderScenes::cbScreen, COMPUTER_TAG);
+        helper.addStoryBoard(CreateBetterComputer.asResource("traveler"), "traveler",
+                CbcPonderScenes::traveler, COMPUTER_TAG);
         helper.addStoryBoard(CreateBetterComputer.asResource("gearbox"), "gearbox",
                 CbcPonderScenes::gearbox, COMPUTER_TAG);
         helper.addStoryBoard(CreateBetterComputer.asResource("gearbox_angle_tool"), "gearbox_angle_tool",
@@ -108,10 +116,8 @@ public final class CbcPonderScenes {
                 "Carries a 54 slot playlist and lets the computer play music",
                 "Right-click in the air with the card to open the playlist editor",
                 "The card's own id names the playlist, and blocks pick songs by that id");
-        registerModule(helper, "hard_drive", CbcItems.HARD_DRIVE.get(),
-                "Stores the program's variables inside the card itself",
-                "Insert it into the expander, then use the drive variable blocks to write and read",
-                "Move the card to another computer and the stored variables come with it");
+        helper.addStoryBoard(CreateBetterComputer.asResource("hard_drive"), "hard_drive",
+                CbcPonderScenes::hardDrive, COMPUTER_TAG);
         helper.addStoryBoard(CreateBetterComputer.asResource("target_locator"), "target_locator",
                 CbcPonderScenes::targetLocator, COMPUTER_TAG);
         helper.addStoryBoard(CreateBetterComputer.asResource("lodestone_charm"), "lodestone_charm",
@@ -156,6 +162,8 @@ public final class CbcPonderScenes {
                 .add(CreateBetterComputer.asResource("info_transmitter"))
                 .add(CreateBetterComputer.asResource("speaker"))
                 .add(CreateBetterComputer.asResource("typewriter"))
+                .add(CreateBetterComputer.asResource("cb_screen"))
+                .add(CreateBetterComputer.asResource("traveler"))
                 .add(CreateBetterComputer.asResource("gearbox"))
                 .add(CreateBetterComputer.asResource("gearbox_angle_tool"))
                 .add(CreateBetterComputer.asResource("storage_link_module"))
@@ -816,6 +824,64 @@ public final class CbcPonderScenes {
         scene.markAsFinished();
     }
 
+    /** 硬盘：变量、硬盘数列与视频都保存在卡里，换电脑依然可用。 */
+    private static void hardDrive(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("hard_drive", "Hard Drive");
+        scene.configureBasePlate(0, 0, 5);
+        scene.scaleSceneView(0.9F);
+        scene.showBasePlate();
+        scene.idle(10);
+
+        BlockPos expander = util.grid().at(2, 1, 2);
+        Vec3 top = util.vector().topOf(expander);
+        scene.world().showSection(util.select().position(expander), Direction.DOWN);
+        scene.idle(15);
+
+        scene.overlay().showText(80)
+                .text("The Hard Drive stores the program's variables inside the card itself")
+                .pointAt(top)
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.overlay().showControls(top, Pointing.RIGHT, 45)
+                .rightClick()
+                .withItem(new ItemStack(CbcItems.HARD_DRIVE.get()));
+        scene.overlay().showText(80)
+                .text("Insert it into the expander, then use the drive variable and drive sequence blocks")
+                .colored(PonderPalette.BLUE)
+                .pointAt(top)
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.overlay().showText(80)
+                .text("The card also holds videos: click Media in the computer screen to import one from your PC")
+                .colored(PonderPalette.GREEN)
+                .pointAt(top)
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.overlay().showText(80)
+                .text("Move the card to another computer and its variables, sequences and videos come along")
+                .colored(PonderPalette.BLUE)
+                .pointAt(top)
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.overlay().showText(80)
+                .text("Only a computer with this drive inserted can play its videos on a CB Screen")
+                .colored(PonderPalette.RED)
+                .pointAt(top)
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.markAsFinished();
+    }
+
     private static void moduleCard(SceneBuilder scene, SceneBuildingUtil util, String sceneId, Item card,
                                    String line1, String line2, String line3) {
         scene.title(sceneId, sceneId);
@@ -947,6 +1013,163 @@ public final class CbcPonderScenes {
                 .placeNearTarget()
                 .attachKeyFrame();
         scene.idle(80);
+
+        scene.markAsFinished();
+    }
+
+    /** CB屏幕：同朝向的屏幕拼成墙，由电脑的 CB屏幕控制 积木驱动。 */
+    private static void cbScreen(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("cb_screen", "CB Screen");
+        scene.configureBasePlate(0, 0, 5);
+        scene.scaleSceneView(0.85F);
+        scene.showBasePlate();
+        scene.idle(10);
+
+        // 一排屏幕墙：正面（模型正面）朝向观察者所在的一侧
+        Direction facing = Direction.NORTH;
+        for (int x = 1; x <= 3; x++) {
+            BlockPos pos = util.grid().at(x, 1, 2);
+            BlockState state = CbcBlocks.CB_SCREEN.get().defaultBlockState()
+                    .setValue(CBScreenBlock.FACING, facing)
+                    .setValue(CBScreenBlock.UP, false)
+                    .setValue(CBScreenBlock.DOWN, false)
+                    // 面朝北时，屏幕左侧是东、右侧是西
+                    .setValue(CBScreenBlock.LEFT, x < 3)
+                    .setValue(CBScreenBlock.RIGHT, x > 1);
+            scene.world().setBlock(pos, state, true);
+        }
+        scene.world().showSection(util.select().fromTo(1, 1, 2, 3, 1, 2), Direction.DOWN);
+        scene.idle(20);
+
+        scene.overlay().showText(80)
+                .text("Place CB Screens with the same facing side by side to build a screen wall")
+                .pointAt(util.vector().topOf(util.grid().at(2, 1, 2)))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.overlay().showText(80)
+                .text("The frames connect automatically, and the whole wall shows one picture")
+                .colored(PonderPalette.BLUE)
+                .pointAt(util.vector().of(3.0, 1.5, 2.0))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.overlay().showText(80)
+                .text("Right-click a CB Computer, then the CB Screen Control block plays videos, images or text")
+                .colored(PonderPalette.GREEN)
+                .pointAt(util.vector().of(2.5, 1.5, 2.01))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        // 旁边放一台旅行者，演示绑定后作为实时画面来源
+        BlockPos traveler = util.grid().at(4, 1, 2);
+        Vec3 travelerTop = util.vector().topOf(traveler);
+        scene.world().setBlock(traveler, CbcBlocks.TRAVELER.get().defaultBlockState()
+                .setValue(TravelerBlock.MOUNT, TravelerBlock.Mount.FLOOR)
+                .setValue(TravelerBlock.FACING, Direction.NORTH), true);
+        scene.world().showSection(util.select().position(traveler), Direction.DOWN);
+        scene.idle(15);
+
+        scene.overlay().showControls(travelerTop, Pointing.RIGHT, 45)
+                .rightClick()
+                .withItem(new ItemStack(CbcItems.DEVICE_MODULE.get()));
+        scene.overlay().showText(80)
+                .text("Bind a Traveler with the Peripheral Binding Module and pick it as the video source")
+                .colored(PonderPalette.BLUE)
+                .pointAt(travelerTop)
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.overlay().showText(80)
+                .text("The wall plays the video's audio too; breaking any single screen clears the whole group")
+                .colored(PonderPalette.RED)
+                .pointAt(util.vector().of(2.5, 1.5, 2.0))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.overlay().showText(90)
+                .text("Make sure your screen group is a rectangle or a square")
+                .colored(PonderPalette.RED)
+                .pointAt(util.vector().of(2.5, 1.5, 2.0))
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(100);
+
+        scene.markAsFinished();
+    }
+
+    /** 旅行者：三种安装形态、扳手调向、视场角拉条、绑定后用作屏幕实时画面。 */
+    private static void traveler(SceneBuilder scene, SceneBuildingUtil util) {
+        scene.title("traveler", "Traveler");
+        scene.configureBasePlate(0, 0, 5);
+        scene.scaleSceneView(0.9F);
+        scene.showBasePlate();
+        scene.idle(10);
+
+        BlockPos cameraPos = util.grid().at(2, 1, 2);
+        Vec3 top = util.vector().topOf(cameraPos);
+        BlockState floor = CbcBlocks.TRAVELER.get().defaultBlockState()
+                .setValue(TravelerBlock.MOUNT, TravelerBlock.Mount.FLOOR)
+                .setValue(TravelerBlock.FACING, Direction.NORTH);
+        scene.world().setBlock(cameraPos, floor, true);
+        scene.world().showSection(util.select().position(cameraPos), Direction.DOWN);
+        scene.idle(15);
+
+        scene.overlay().showText(80)
+                .text("The Traveler is a live camera: mount it on the floor, the ceiling or a wall")
+                .pointAt(top)
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.overlay().showControls(top, Pointing.RIGHT, 45)
+                .rightClick()
+                .withItem(new ItemStack(AllItems.WRENCH.get()));
+        scene.overlay().showText(80)
+                .text("Use a wrench to turn it around the vertical axis in 45 degree steps")
+                .colored(PonderPalette.BLUE)
+                .pointAt(top)
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(40);
+        scene.world().setBlock(cameraPos, floor.setValue(TravelerBlock.DIAGONAL, true), true);
+        scene.idle(30);
+        scene.world().setBlock(cameraPos, floor.setValue(TravelerBlock.FACING, Direction.EAST), true);
+        scene.idle(40);
+
+        scene.overlay().showControls(top, Pointing.RIGHT, 45)
+                .scroll();
+        scene.overlay().showText(80)
+                .text("Scroll on it to set the field of view from 30 to 110 degrees")
+                .colored(PonderPalette.GREEN)
+                .pointAt(top)
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.overlay().showControls(top, Pointing.RIGHT, 45)
+                .rightClick()
+                .withItem(new ItemStack(CbcItems.DEVICE_MODULE.get()));
+        scene.overlay().showText(80)
+                .text("Bind it with the Peripheral Binding Module, then give it a name")
+                .colored(PonderPalette.BLUE)
+                .pointAt(top)
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
+
+        scene.overlay().showText(80)
+                .text("Pick that name in the CB Screen Control block and its live view appears on a CB Screen")
+                .colored(PonderPalette.RED)
+                .pointAt(top)
+                .placeNearTarget()
+                .attachKeyFrame();
+        scene.idle(90);
 
         scene.markAsFinished();
     }

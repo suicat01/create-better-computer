@@ -160,7 +160,7 @@ public class DeviceModuleItem extends UpgradeModuleItem {
      */
     private static boolean bindable(DeviceKind kind) {
         return switch (kind) {
-            case GEARBOX, SPEED_CONTROLLER, TYPEWRITER, SPEAKER, LECTURE_STONE, NAV_TABLE,
+            case GEARBOX, SPEED_CONTROLLER, TYPEWRITER, SPEAKER, TRAVELER, LECTURE_STONE, NAV_TABLE,
                     NETWORK_CONTROLLER, SENTRY_ARM, INFO_TRANSMITTER -> true;
             default -> false;
         };

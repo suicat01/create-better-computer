@@ -47,7 +47,12 @@ public final class DisplaySelectionOutline {
                 continue;
             }
             BlockPos pos = BlockPos.of(selected.getLong("Pos"));
-            if (!pos.equals(lastPos)) {
+            AABB bounds;
+            if (minecraft.level.getBlockState(pos).getBlock()
+                    instanceof com.mcl.cbtc.block.CBScreenBlock) {
+                // 相连的 CB 屏幕是一个整体，描边要框住整块大屏
+                bounds = screenGroupBounds(minecraft.level, pos);
+            } else if (!pos.equals(lastPos)) {
                 DisplayTarget target = DisplayTarget.get(minecraft.level, pos);
                 if (target != null) {
                     // 与 DisplayLinkBlockItem 相同：由显示设备提供整个多方块结构的范围
@@ -57,12 +62,32 @@ public final class DisplaySelectionOutline {
                     lastBounds = (shape.isEmpty() ? new AABB(BlockPos.ZERO) : shape.bounds()).move(pos);
                 }
                 lastPos = pos;
+                bounds = lastBounds;
+            } else {
+                bounds = lastBounds;
             }
-            Outliner.getInstance().showAABB(OUTLINE_KEY, lastBounds)
+            if (bounds == null) {
+                continue;
+            }
+            Outliner.getInstance().showAABB(OUTLINE_KEY, bounds)
                     .colored(0xFFB894)
                     .lineWidth(1 / 16f);
             return;
         }
         lastPos = null;
+    }
+
+    /** 整组 CB 屏幕的包围盒；不是屏幕或解析失败时退回单格。 */
+    private static AABB screenGroupBounds(net.minecraft.world.level.Level level, BlockPos pos) {
+        com.mcl.cbtc.media.ScreenInfo group = com.mcl.cbtc.media.ScreenInfo.groupAt(level, pos);
+        if (group == null) {
+            return new AABB(pos);
+        }
+        AABB box = null;
+        for (BlockPos member : group.members()) {
+            AABB part = new AABB(member);
+            box = box == null ? part : box.minmax(part);
+        }
+        return box == null ? new AABB(pos) : box;
     }
 }

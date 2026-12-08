@@ -13,7 +13,10 @@
     "CbcCannonMountPointTypeMixin"
   ],
   "client": [
-    "ArmInteractionPointHandlerMixin"
+    "ArmInteractionPointHandlerMixin",
+    "CameraAccessorMixin",
+    "LevelRendererAccessorMixin",
+    "MinecraftAccessorMixin"
   ],
   "injectors": {
     "defaultRequire": 1

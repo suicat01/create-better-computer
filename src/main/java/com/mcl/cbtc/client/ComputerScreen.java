@@ -8,6 +8,7 @@ import com.mcl.cbtc.core.PortKind;
 import com.mcl.cbtc.core.Program;
 import com.mcl.cbtc.core.Wire;
 import com.mcl.cbtc.menu.ComputerMenu;
+import net.minecraft.core.BlockPos;
 import com.mcl.cbtc.network.ProgramRequestPayload;
 import com.mcl.cbtc.network.ProgramSavePayload;
 import java.util.ArrayList;
@@ -274,6 +275,10 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     private record PaletteEntry(NodeCategory header, NodeType type, int y) {
     }
 
+    /** 「无线显示器输出」可选的显示目标：普通显示设备，或外设绑定卡绑定的瞄准组件。 */
+    private record DisplayTarget(String id, String name, int maxLines) {
+    }
+
     /**
      * 一个吸附候选：mode 1=堆叠到 target 下方，2=放入 target 的空腔，3=嵌入 target 的凹槽 port。
      * <p>
@@ -439,6 +444,14 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         PacketDistributor.sendToServer(new ProgramSavePayload(cbtcMenu.computer().getBlockPos(), program,
                 computerName));
         onClose();
+    }
+
+    /** 打开硬盘视频库。容器要保持打开，服务端上传校验依赖当前 ComputerMenu。 */
+    private void openVideoScreen() {
+        commitParamEdit();
+        reopening = true;
+        minecraft.setScreen(new HardDriveVideoScreen(this, cbtcMenu.computer().getBlockPos()));
+        reopening = false;
     }
 
     private static final int ESC_PROMPT_W = 220;
@@ -822,6 +835,215 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             cursor = addText(layout.headerItems, cursor, Component.translatable("cbtc.gui.info_line_prefix").getString());
             cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("line"));
             cursor = addText(layout.headerItems, cursor, Component.translatable("cbtc.gui.info_line_suffix").getString());
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_pos".equals(type.id())) {
+            // 屏幕位置 x [..] y [..] 角度 [..] 缩放 [..] 图层 [..]
+            cursor = addText(layout.headerItems, cursor, "x");
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("x"));
+            cursor = addText(layout.headerItems, cursor, "y");
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("y"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_angle"));
+            cursor = addSlot(n, layout.headerItems, cursor, "rotation", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_scale"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("scale"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_editor_layer"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("layer"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_editor_fill"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("fill"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_anchor"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("anchorX"));
+            cursor = addText(layout.headerItems, cursor, "%");
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("anchorY"));
+            cursor = addText(layout.headerItems, cursor, "%");
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_nudge".equals(type.id())) {
+            // 将媒体 [1] 向 [角度] 移动 [坐标单位] 参考系 [屏幕/媒体]
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_toward"));
+            cursor = addSlot(n, layout.headerItems, cursor, "angle", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_move_distance"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("distance"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_unit_cell"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_frame"));
+            addParam(n, layout.headerItems, cursor, type.paramIndex("frame"));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_rotate".equals(type.id())) {
+            // 使媒体 [X] 旋转 [角度]
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_rotate"));
+            addSlot(n, layout.headerItems, cursor, "angle", depth + 1);
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_audio".equals(type.id())) {
+            // 将媒体 [X] 音量 [..] 播放范围 [..]
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.blk_volume"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("volume"));
+            cursor = addSlider(layout.headerItems, cursor, type.paramIndex("volume"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.blk_range"));
+            addParam(n, layout.headerItems, cursor, type.paramIndex("range"));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_visible".equals(type.id())) {
+            // 将媒体 [X] [隐藏/显示]
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            addParam(n, layout.headerItems, cursor, type.paramIndex("state"));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_replace_video".equals(type.id())) {
+            // 将 [视频] 替换成 媒体 [X]
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("video"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_replace_to_media"));
+            addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_replace_text".equals(type.id())) {
+            // 将 [文字] 替换成 媒体 [X]
+            cursor = addSlot(n, layout.headerItems, cursor, "text", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_replace_to_media"));
+            addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_move".equals(type.id())) {
+            // 将编号 [1] 媒体 移动到 [位置]
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_move_to"));
+            addSlot(n, layout.headerItems, cursor, "transform", depth + 1);
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_place".equals(type.id())) {
+            // 高级显示：在 [屏幕] 上播放 [视频] 在 [位置] 音频 [设备] 编号 [X]
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_place_at"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("screen"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_place_on"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("video"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_place_at"));
+            cursor = addSlot(n, layout.headerItems, cursor, "transform", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_place_audio"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("audio"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_number"));
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.blk_volume"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("volume"));
+            cursor = addSlider(layout.headerItems, cursor, type.paramIndex("volume"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.blk_range"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("range"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_media_speed"));
+            addParam(n, layout.headerItems, cursor, type.paramIndex("speed"));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_text".equals(type.id())) {
+            // 颜色 / 描边 / 字号在位置编辑器里调，积木上只保留屏幕、文本、位置与编号
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_place_at"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("screen"));
+            cursor = addSlot(n, layout.headerItems, cursor, "text", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_place_at"));
+            cursor = addSlot(n, layout.headerItems, cursor, "transform", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_number"));
+            addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_play".equals(type.id())) {
+            // 将编号 [X] 的媒体切换至 [播放/暂停]
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_media_switching"));
+            addParam(n, layout.headerItems, cursor, type.paramIndex("state"));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_remove".equals(type.id())) {
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            addText(layout.headerItems, cursor, labelTail(type));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_seek".equals(type.id())) {
+            // 设置编号 [X] 的媒体跳转到 [秒] 秒
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_media_seek_to"));
+            cursor = addSlot(n, layout.headerItems, cursor, "seconds", depth + 1);
+            addText(layout.headerItems, cursor, tr("cbtc.gui.screen_media_seconds"));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_position".equals(type.id())) {
+            // 媒体 [X] 的位置
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            addText(layout.headerItems, cursor, labelTail(type));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_touch".equals(type.id())) {
+            // 媒体 [X] 的 [边框/锚定点] 触碰到 媒体 [Y] 的 [边框/锚定点]
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_of"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("mode1"));
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_touch_verb"));
+            cursor = addSlot(n, layout.headerItems, cursor, "number2", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_of"));
+            addParam(n, layout.headerItems, cursor, type.paramIndex("mode2"));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_edge".equals(type.id())) {
+            // 媒体 [X] 的 [边框/锚定点] 触碰到屏幕边缘
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            cursor = addText(layout.headerItems, cursor, tr("cbtc.gui.screen_of"));
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("mode"));
+            addText(layout.headerItems, cursor, tr("cbtc.gui.screen_touch_edge"));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_finished".equals(type.id()) || "screen_media_time".equals(type.id())
+                || "screen_media_total".equals(type.id())) {
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            addText(layout.headerItems, cursor, labelTail(type));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_clone".equals(type.id())) {
+            // 创建媒体 [X] 的分身
+            cursor = addSlot(n, layout.headerItems, cursor, "number", depth + 1);
+            addText(layout.headerItems, cursor, labelTail(type));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("screen_media_clone_event".equals(type.id())) {
+            // 媒体 [X] 的分身存在时，以下积木中的「此分身」均代表此触发器的分身
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("number"));
+            addText(layout.headerItems, cursor, tr("cbtc.gui.clone_event_tail"));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("channel_signal_strength".equals(type.id())) {
+            // 频道信号 频道#1 [channel] 频道#2 [channel2] 的信号强度
+            cursor = addText(layout.headerItems, cursor, Component.translatable("cbtc.redstone.frequency1").getString());
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("channel"));
+            cursor = addText(layout.headerItems, cursor, Component.translatable("cbtc.redstone.frequency2").getString());
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("channel2"));
+            addText(layout.headerItems, cursor, labelTail(type));
+            finishHeader(n, layout, depth);
+            return;
+        }
+        if ("cable_signal_strength".equals(type.id())) {
+            // 线缆信号 序列号 [serial] 的信号强度
+            cursor = addText(layout.headerItems, cursor, Component.translatable("cbtc.param.serial").getString());
+            cursor = addParam(n, layout.headerItems, cursor, type.paramIndex("serial"));
+            addText(layout.headerItems, cursor, labelTail(type));
             finishHeader(n, layout, depth);
             return;
         }
@@ -1921,7 +2143,17 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                     "lan_var_set", "lan_var_get", "net_receive", "net_received", "net_send", "net_var_set",
                     "net_var_get", "chat_recognize", "chat_send", "chat_whisper", "bc_var_set", "bc_var_get",
                     "var_set", "var_get", "drive_set", "drive_get", "angle_value", "gearbox_angle",
-                    "angle_math", "angle_compare" -> new String[]{
+                    "angle_math", "angle_compare",
+                    "screen_media_place", "screen_media_play", "screen_media_remove",
+                    "screen_media_seek", "screen_media_finished", "screen_media_time",
+                    "screen_media_total", "screen_text", "screen_media_move",
+                    "screen_media_nudge", "screen_media_replace_video",
+                    "screen_media_replace_text", "screen_media_visible",
+                    "screen_media_audio", "screen_media_position",
+                    "screen_media_touch", "screen_media_edge",
+                    "screen_media_clone", "screen_media_clone_event",
+                    "screen_media_clone_self", "screen_media_rotate",
+                    "channel_signal_strength", "cable_signal_strength" -> new String[]{
                             tr("cbtc.node.parts." + t.id() + ".head"),
                             tr("cbtc.node.parts." + t.id() + ".tail")};
             default -> null;
@@ -2052,7 +2284,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             return "vertical".equals(stored) ? tr("cbtc.gui.angle_axis_v") : tr("cbtc.gui.angle_axis_h");
         }
         // 瞄准角的参考系存英文键，界面上显示中文
-        if ("frame".equals(t.params().get(index))) {
+        if ("frame".equals(t.params().get(index))
+                && ("aim_angles".equals(n.typeId()) || "aim_offset".equals(n.typeId())
+                || "aim_clamp".equals(n.typeId()))) {
             return "relative".equals(stored) ? tr("cbtc.gui.frame_relative") : tr("cbtc.gui.frame_world");
         }
         // 前/后方向：新存档存 front/back，旧存档存本地化文字，统一显示成当前语言
@@ -2071,7 +2305,108 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         if ("target".equals(t.params().get(index))) {
             return chatTargetLabel(stored.isBlank() ? "@a" : stored);
         }
+        // 高级显示：视频参数显示视频原名；位置参数显示可读摘要
+        if ("screen".equals(t.params().get(index))
+                && ("screen_media_place".equals(n.typeId()) || "screen_text".equals(n.typeId()))) {
+            return stored.isBlank() ? tr("cbtc.gui.screen_select") : screenChoiceName(n, stored);
+        }
+        if ("video".equals(t.params().get(index)) && ("screen_media_place".equals(n.typeId())
+                || "screen_media_replace_video".equals(n.typeId()))) {
+            // 旅行者实时摄像头：参数里存的是绑定设备的 id
+            if (stored.startsWith("traveler:")) {
+                String cameraId = stored.substring("traveler:".length()).trim();
+                for (var device : peripheralDevices) {
+                    if (device.id().equals(cameraId)) {
+                        return device.name() + "(" + kindDisplay(device.kind()) + ")";
+                    }
+                }
+                return tr("block.cbtc.traveler");
+            }
+            com.mcl.cbtc.media.ScreenVideoEntry entry =
+                    com.mcl.cbtc.client.ScreenVideoLibrary.entry(computerPos(), stored);
+            return entry == null ? tr("cbtc.gui.screen_video_empty") : entry.name();
+        }
+        if ("transform".equals(t.params().get(index))
+                && ("screen_media_place".equals(n.typeId()) || "screen_text".equals(n.typeId())
+                || "screen_media_move".equals(n.typeId()))) {
+            double[] values = com.mcl.cbtc.media.ScreenMedia.parseTransform(stored);
+            int[] size = targetScreenPixels(n);
+            return String.format(java.util.Locale.ROOT, "x%d y%d  %d°  x%.2f  L%d",
+                    Math.round((values[0] - 0.5D) * size[0]),
+                    Math.round((values[1] - 0.5D) * size[1]),
+                    Math.round(values[2]), values[3], Math.round(values[4]));
+        }
+        if ("frame".equals(t.params().get(index)) && "screen_media_nudge".equals(n.typeId())) {
+            return "media".equalsIgnoreCase(stored) ? tr("cbtc.gui.frame_media") : tr("cbtc.gui.frame_screen");
+        }
+        if ("audio".equals(t.params().get(index)) && "screen_media_place".equals(n.typeId())) {
+            return stored.isBlank() || com.mcl.cbtc.core.NodeTypes.SOUND_DEVICE_SELF.equals(stored)
+                    ? tr("cbtc.gui.sound_device_self") : deviceNameOf(stored);
+        }
+        if (("mode1".equals(t.params().get(index)) || "mode2".equals(t.params().get(index))
+                || "mode".equals(t.params().get(index)))
+                && ("screen_media_touch".equals(n.typeId()) || "screen_media_edge".equals(n.typeId()))) {
+            return "anchor".equalsIgnoreCase(stored)
+                    ? tr("cbtc.gui.screen_anchor_point") : tr("cbtc.gui.screen_border");
+        }
+        if ("state".equals(t.params().get(index)) && "screen_media_visible".equals(n.typeId())) {
+            return "hide".equalsIgnoreCase(stored) ? tr("cbtc.gui.screen_state_hide")
+                    : tr("cbtc.gui.screen_state_show");
+        }
+        if ("state".equals(t.params().get(index)) && "screen_media_play".equals(n.typeId())) {
+            return "pause".equalsIgnoreCase(stored) ? tr("cbtc.gui.screen_state_pause")
+                    : tr("cbtc.gui.screen_state_play");
+        }
         return stored;
+    }
+
+    /** 目标屏幕的像素尺寸（宽, 高）；没有选具体屏幕时按本机第一块屏幕计算。 */
+    private int[] targetScreenPixels(Node node) {
+        String targetId = node.type() != null && node.type().paramIndex("screen") >= 0
+                ? node.param("screen").trim() : "";
+        if (targetId.isBlank()) {
+            for (var device : displayDevices) {
+                if (device.isScreen()) {
+                    targetId = device.id();
+                    break;
+                }
+            }
+        }
+        if (isSightTarget(targetId)) {
+            // 瞄准组件的"屏幕"就是玩家视口，按当前 GUI 尺寸计算位置摘要
+            return new int[]{
+                    Math.max(16, minecraft.getWindow().getGuiScaledWidth()),
+                    Math.max(16, minecraft.getWindow().getGuiScaledHeight())};
+        }
+        int width = 0;
+        int height = 0;
+        for (var device : displayDevices) {
+            if (device.isScreen() && targetId.equals(device.id())) {
+                width = device.screenWidth();
+                height = device.screenHeight();
+                break;
+            }
+        }
+        return new int[]{Math.max(16, width * 16), Math.max(16, height * 16)};
+    }
+
+    /** 该 id 是否是外设绑定卡绑定的瞄准组件。 */
+    private boolean isSightTarget(String id) {
+        if (id == null || id.isBlank()) {
+            return false;
+        }
+        for (var device : peripheralDevices) {
+            if (device.id().equals(id)
+                    && com.mcl.cbtc.device.DeviceKind.GUNNER_SIGHT.id().equals(device.kind())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private BlockPos computerPos() {
+        var computer = cbtcMenu.computer();
+        return computer == null ? BlockPos.ZERO : computer.getBlockPos();
     }
 
     /** 存储值 → 显示符号。 */
@@ -2113,6 +2448,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         int index = t.paramIndex(portKey);
         if (index < 0) {
             return 0;
+        }
+        if ("transform".equals(portKey)) {
+            return Math.max(40, font.width(displayParam(n, index)) + 12);
         }
         return Math.max(26, font.width(n.param(index)) + 12);
     }
@@ -2382,6 +2720,15 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         return tidyButtonX(font) + tidyButtonW(font) + 4;
     }
 
+    /** 顶栏"视频"按钮：只有装了硬盘才会画出来。 */
+    static int videoButtonX(net.minecraft.client.gui.Font font) {
+        return helpButtonX(font) + HELP_BUTTON_SIZE + 4;
+    }
+
+    static int videoButtonW(net.minecraft.client.gui.Font font) {
+        return font.width(tr("cbtc.video.open")) + 8;
+    }
+
     static final int HELP_BUTTON_Y = 5;
     static final int HELP_BUTTON_SIZE = 14;
 
@@ -2414,6 +2761,21 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                 helpHover ? 0x40F0C86A : 0x20F0C86A);
         g.drawCenteredString(font, "?", helpX + HELP_BUTTON_SIZE / 2, helpY + 3,
                 helpHover ? BRASS_LIGHT : TEXT);
+
+        // 硬盘视频库：只有拓展器里插了硬盘才出现
+        if (hardDriveInstalled) {
+            int videoX = videoButtonX(font);
+            int videoW = videoButtonW(font);
+            boolean videoHover = mouseX >= videoX && mouseX < videoX + videoW
+                    && mouseY >= HELP_BUTTON_Y && mouseY < HELP_BUTTON_Y + HELP_BUTTON_SIZE;
+            BlockShapes.squareOutline(g, videoX, HELP_BUTTON_Y, videoW, HELP_BUTTON_SIZE,
+                    videoHover ? BRASS_LIGHT : BRASS);
+            g.fill(videoX + 1, HELP_BUTTON_Y + 1, videoX + videoW - 1,
+                    HELP_BUTTON_Y + HELP_BUTTON_SIZE - 1, videoHover ? 0x40F0C86A : 0x20F0C86A);
+            String videoLabel = tr("cbtc.video.open");
+            g.drawString(font, videoLabel, videoX + (videoW - font.width(videoLabel)) / 2,
+                    HELP_BUTTON_Y + 3, videoHover ? BRASS_LIGHT : TEXT, false);
+        }
 
         int bw = 76;
         int bx = width - bw - 8;
@@ -2461,12 +2823,13 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     private static boolean isWirelessRedstoneType(NodeType type) {
         return "redstone_receive".equals(type.id()) || "redstone_receive_compare".equals(type.id())
                 || "redstone_send".equals(type.id())
-                || "redstone_received".equals(type.id()) || "redstone_received_compare".equals(type.id());
+                || "redstone_received".equals(type.id()) || "redstone_received_compare".equals(type.id())
+                || "channel_signal_strength".equals(type.id());
     }
 
     /** 需要线缆升级模块卡才出现的积木。 */
     private static boolean isCableType(NodeType type) {
-        return "cable_send".equals(type.id());
+        return "cable_send".equals(type.id()) || "cable_signal_strength".equals(type.id());
     }
 
     /** 需要外设绑定模块卡才出现的积木。 */
@@ -2515,6 +2878,46 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                 || "typewriter_key_held".equals(typeId);
     }
 
+    /** 高级显示控制积木：需要先绑定一块 CB 屏幕才会出现在材料区。 */
+    private static boolean isScreenMediaNode(NodeType type) {
+        return type.id().startsWith("screen_media_") || "screen_text".equals(type.id())
+                || "screen_pos".equals(type.id());
+    }
+
+    /** 当前电脑是否至少绑定了一块 CB 屏幕。 */
+    private boolean hasScreenDevice() {
+        for (var device : displayDevices) {
+            if (device.isScreen()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 是否绑定了可以作为 CB 屏幕文本目标的瞄准组件。 */
+    private boolean hasSightDisplayDevice() {
+        for (var device : peripheralDevices) {
+            if (com.mcl.cbtc.device.DeviceKind.GUNNER_SIGHT.id().equals(device.kind())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * CB 屏幕分类积木是否可见。
+     * <p>
+     * 只绑了瞄准组件时，仍然保留能往它写文本的积木；媒体/视频积木还是需要真正的 CB 屏幕。
+     */
+    private boolean screenNodeVisible(NodeType type) {
+        if (hasScreenDevice()) {
+            return true;
+        }
+        return hasSightDisplayDevice()
+                && ("screen_text".equals(type.id()) || "screen_media_place".equals(type.id())
+                || "screen_pos".equals(type.id()));
+    }
+
     /** 需要局域网模块卡才出现的积木。 */
     private static boolean isLanType(NodeType type) {
         return "lan_receive".equals(type.id()) || "lan_received".equals(type.id())
@@ -2561,8 +2964,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                         && (!isLanType(t) || lanInstalled)
                         && (!needsInternet(t) || internetInstalled)
                         && (!isHardDriveType(t) || hardDriveInstalled)
+                        && (!isScreenMediaNode(t) || screenNodeVisible(t))
                         && (!"info_receive".equals(t.id()) || !infoTransmitterCandidates().isEmpty())
-                        && (!"wireless_display".equals(t.id()) || !displayDevices.isEmpty())
+                        && (!"wireless_display".equals(t.id()) || !displayTargets().isEmpty())
                         && (!isMusicNode(t.id()) || !playlistIds.isEmpty())) {
                     types.add(t);
                 }
@@ -2745,6 +3149,13 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             return;
         }
         String value = n.param(item.key);
+        // 位置槽显示可读摘要，而不是原始的 "0.5,0.5,..." 字符串
+        if ("transform".equals(item.key) && n.type() != null) {
+            int index = n.type().paramIndex("transform");
+            if (index >= 0) {
+                value = displayParam(n, index);
+            }
+        }
         while (font.width(value) > item.width - 10 && value.length() > 1) {
             value = value.substring(0, value.length() - 1);
         }
@@ -2762,8 +3173,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                 || ("info_receive".equals(n.typeId()) && "device".equals(item.key))
                 || ("math_round".equals(n.typeId()) && "mode".equals(item.key));
         if (isItemParam(n, item.index)) {
-            g.renderFakeItem(itemStack(n.param(item.index)), left + 2, top + (height - 16) / 2);
-            String itemName = itemStack(n.param(item.index)).getHoverName().getString();
+            net.minecraft.world.item.ItemStack stack = itemStack(n.param(item.index));
+            g.renderFakeItem(stack, left + 2, top + (height - 16) / 2);
+            String itemName = stack.getHoverName().getString();
             g.enableScissor(left + 20, top, left + width - 3, top + height);
             drawScaledText(g, itemName, worldX + 21, worldY + (item.height - 9) / 2, INPUT_TEXT);
             g.disableScissor();
@@ -2784,7 +3196,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             value = Component.translatable("cbtc.gui.key_capture").getString();
         }
         if ("wireless_display".equals(n.typeId()) && "device".equals(item.key)) {
-            for (var device : displayDevices) {
+            for (DisplayTarget device : displayTargets()) {
                 if (device.id().equals(n.param(item.index))) {
                     value = device.name();
                     break;
@@ -3367,6 +3779,17 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             return true;
         }
 
+        // 硬盘视频库
+        if (button == 0 && hardDriveInstalled) {
+            int videoX = videoButtonX(font);
+            int videoW = videoButtonW(font);
+            if (mx >= videoX && mx < videoX + videoW
+                    && my >= HELP_BUTTON_Y && my < HELP_BUTTON_Y + HELP_BUTTON_SIZE) {
+                openVideoScreen();
+                return true;
+            }
+        }
+
         if (button == 0) {
             // 拼接文本的追加按钮：加号多一个文本口，减号去掉最后一个
             for (ExtraHit b : extraButtons) {
@@ -3400,6 +3823,13 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                 if (mx >= s.x && mx < s.x + s.w && my >= s.y && my < s.y + s.h) {
                     Node n = program.node(s.nodeId).orElse(null);
                     if (n != null && slotHasEditableValue(n, s.port)) {
+                        // 位置槽点击仍然打开可视化位置编辑器；拖动积木则可以嵌入"屏幕位置"积木
+                        if ("transform".equals(s.port)
+                                && ("screen_media_place".equals(n.typeId()) || "screen_media_move".equals(n.typeId())
+                                || "screen_text".equals(n.typeId()))) {
+                            openScreenMediaEditor(n, n.type().paramIndex("transform"));
+                            return true;
+                        }
                         startSlotEdit(n, s.port);
                         return true;
                     }
@@ -3720,6 +4150,15 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         double wy = toWorldY(my - 8);
         Snap s = findSnap(type, Set.of(), mx, my, wx, wy, 0);
         Node n = program.addNode(type, (float) wx, (float) wy);
+        // 屏幕选择不再提供"全部屏幕"：新积木默认选中本机绑定的第一块 CB 屏幕
+        if ("screen_media_place".equals(n.typeId()) || "screen_text".equals(n.typeId())) {
+            if (n.param("screen").isBlank()) {
+                java.util.List<DisplayTarget> choices = screenChoices(n);
+                if (!choices.isEmpty()) {
+                    n.setParam("screen", choices.get(0).id());
+                }
+            }
+        }
         applySnap(n, s);
     }
 
@@ -4649,7 +5088,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             return lines;
         }
         if ("display_device".equals(menuKind(node, index))) {
-            return displayDevices.stream().map(d -> d.name()).toArray(String[]::new);
+            return displayTargets().stream().map(DisplayTarget::name).toArray(String[]::new);
         }
         if ("lan_network".equals(menuKind(node, index))) {
             // 只能选单个局域网：电脑有几个已加入的网就列几个，不提供"全部"
@@ -4725,6 +5164,10 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                 if (!gearbox && "target_locator".equals(device.kind())) {
                     continue;
                 }
+                // 旅行者走屏幕实时摄像头，不出现在"读取外设"里
+                if (!gearbox && "traveler".equals(device.kind())) {
+                    continue;
+                }
                 // 转速控制器走专用积木
                 if (!gearbox && "speed_controller".equals(device.kind())) {
                     continue;
@@ -4781,6 +5224,41 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             }
             return names.toArray(String[]::new);
         }
+        if ("screen_video".equals(menuKind(node, index))) {
+            java.util.List<String> names = new java.util.ArrayList<>();
+            var library = com.mcl.cbtc.client.ScreenVideoLibrary.get(computerPos());
+            if (library != null) {
+                for (var entry : library.entries()) {
+                    names.add(entry.name());
+                }
+            }
+            // 已绑定的旅行者也可以作为实时摄像头画面
+            for (var device : travelerCandidates()) {
+                names.add(device.name() + "(" + kindDisplay(device.kind()) + ")");
+            }
+            if (names.isEmpty()) {
+                names.add(tr("cbtc.gui.screen_video_empty"));
+            }
+            return names.toArray(String[]::new);
+        }
+        if ("screen_target".equals(menuKind(node, index))) {
+            return screenChoices(node).stream().map(DisplayTarget::name).toArray(String[]::new);
+        }
+        if ("screen_visible".equals(menuKind(node, index))) {
+            return new String[]{tr("cbtc.gui.screen_state_hide"), tr("cbtc.gui.screen_state_show")};
+        }
+        if ("screen_border_mode".equals(menuKind(node, index))) {
+            return new String[]{tr("cbtc.gui.screen_border"), tr("cbtc.gui.screen_anchor_point")};
+        }
+        if ("screen_state".equals(menuKind(node, index))) {
+            return new String[]{tr("cbtc.gui.screen_state_play"), tr("cbtc.gui.screen_state_pause")};
+        }
+        if ("screen_fill".equals(menuKind(node, index))) {
+            return new String[]{tr("cbtc.gui.no"), tr("cbtc.gui.yes")};
+        }
+        if ("screen_frame".equals(menuKind(node, index))) {
+            return new String[]{tr("cbtc.gui.frame_screen"), tr("cbtc.gui.frame_media")};
+        }
         if ("sound_device".equals(menuKind(node, index))) {
             // 第一个永远是"此电脑"，其后是已绑定的发声外设（音响等）
             java.util.List<String> names = new java.util.ArrayList<>();
@@ -4805,6 +5283,17 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             return KeyNames.all().stream().map(KeyNames::display).toArray(String[]::new);
         }
         return new String[0];
+    }
+
+    /** 已绑定的旅行者：可作为屏幕的实时摄像头画面。 */
+    private java.util.List<com.mcl.cbtc.network.DeviceListPayload.Entry> travelerCandidates() {
+        java.util.List<com.mcl.cbtc.network.DeviceListPayload.Entry> list = new java.util.ArrayList<>();
+        for (var device : peripheralDevices) {
+            if ("traveler".equals(device.kind())) {
+                list.add(device);
+            }
+        }
+        return list;
     }
 
     /** 已绑定的信息转发器。 */
@@ -4836,11 +5325,42 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         if ("info_device".equals(kind)) {
             return infoTransmitterCandidates().get(optionIndex).id();
         }
+        if ("screen_video".equals(kind)) {
+            var library = com.mcl.cbtc.client.ScreenVideoLibrary.get(computerPos());
+            int librarySize = library == null ? 0 : library.entries().size();
+            if (optionIndex >= 0 && optionIndex < librarySize) {
+                return library.entries().get(optionIndex).id();
+            }
+            java.util.List<com.mcl.cbtc.network.DeviceListPayload.Entry> travelers = travelerCandidates();
+            int travelerIndex = optionIndex - librarySize;
+            return travelerIndex >= 0 && travelerIndex < travelers.size()
+                    ? "traveler:" + travelers.get(travelerIndex).id() : "";
+        }
+        if ("screen_target".equals(kind)) {
+            java.util.List<DisplayTarget> choices = screenChoices(node);
+            return optionIndex >= 0 && optionIndex < choices.size() ? choices.get(optionIndex).id() : "";
+        }
+        if ("screen_visible".equals(kind)) {
+            return optionIndex == 1 ? "show" : "hide";
+        }
+        if ("screen_border_mode".equals(kind)) {
+            return optionIndex == 1 ? "anchor" : "border";
+        }
+        if ("screen_state".equals(kind)) {
+            return optionIndex == 1 ? "pause" : "play";
+        }
+        if ("screen_fill".equals(kind)) {
+            return optionIndex == 1 ? "是" : "否";
+        }
+        if ("screen_frame".equals(kind)) {
+            return optionIndex == 1 ? "media" : "screen";
+        }
         if ("line".equals(key)) {
             return Integer.toString(optionIndex + 1);
         }
         if ("display_device".equals(menuKind(node, index))) {
-            return displayDevices.get(optionIndex).id();
+            java.util.List<DisplayTarget> targets = displayTargets();
+            return optionIndex >= 0 && optionIndex < targets.size() ? targets.get(optionIndex).id() : "";
         }
         if ("sound_device".equals(menuKind(node, index))) {
             // 第 0 项固定是"此电脑"，其余按发声外设的顺序对应
@@ -5014,6 +5534,35 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         if ("lang".equals(key) && "music_song_lyric".equals(node.typeId())) {
             return "music_lang";
         }
+        if ("video".equals(key) && ("screen_media_place".equals(node.typeId())
+                || "screen_media_replace_video".equals(node.typeId()))) {
+            return "screen_video";
+        }
+        if ("screen".equals(key)
+                && ("screen_media_place".equals(node.typeId()) || "screen_text".equals(node.typeId()))) {
+            return "screen_target";
+        }
+        if ("audio".equals(key) && "screen_media_place".equals(node.typeId())) {
+            return "sound_device";
+        }
+        if ("state".equals(key) && "screen_media_play".equals(node.typeId())) {
+            return "screen_state";
+        }
+        if ("state".equals(key) && "screen_media_visible".equals(node.typeId())) {
+            return "screen_visible";
+        }
+        if (("mode1".equals(key) || "mode2".equals(key)) && "screen_media_touch".equals(node.typeId())) {
+            return "screen_border_mode";
+        }
+        if ("mode".equals(key) && "screen_media_edge".equals(node.typeId())) {
+            return "screen_border_mode";
+        }
+        if ("screen_pos".equals(node.typeId()) && "fill".equals(key)) {
+            return "screen_fill";
+        }
+        if ("screen_media_nudge".equals(node.typeId()) && "frame".equals(key)) {
+            return "screen_frame";
+        }
         if ("radar".equals(key)) {
             return "radar_device";
         }
@@ -5086,7 +5635,8 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
      * UI 会自动列出已绑定的那几台。
      */
     private static java.util.List<String> soundDeviceKinds() {
-        return java.util.List.of("speaker", "lecture_stone");
+        // 瞄准组件也能当"只给佩戴者听"的音响使用
+        return java.util.List.of("speaker", "lecture_stone", "gunner_sight");
     }
 
     /** 当前在线玩家名，用于聊天发信目标的 Tab 候选。 */
@@ -5138,9 +5688,14 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                 if (mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + r[3]) {
                     String key = deviceMenuNode.type().params().get(deviceMenuIndex);
                     deviceMenuNode.setParam(deviceMenuIndex, deviceMenuValue(deviceMenuNode, deviceMenuIndex, i));
+                    // 换视频时把位置恢复为"居中、铺满屏幕"，避免沿用上一段视频的偏移/缩放
+                    if ("video".equals(key) && "screen_media_place".equals(deviceMenuNode.typeId())) {
+                        deviceMenuNode.setParam("transform",
+                                com.mcl.cbtc.media.ScreenMedia.formatTransform(0.5D, 0.5D, 0.0D, 1.0D, 0));
+                    }
                     if ("line".equals(key)) {
                         clampDisplayLine(deviceMenuNode);
-                    } else if ("device".equals(key)) {
+                    } else if ("device".equals(key) || "audio".equals(key)) {
                         // 发声设备换了，范围上限跟着换，超出新上限的填值要收回
                         clampNodeRange(deviceMenuNode);
                     }
@@ -5155,12 +5710,53 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
 
     private int selectedDisplayLines(Node node) {
         String id = node.param("device");
-        for (var device : displayDevices) {
-            if (device.id().equals(id)) {
-                return Math.max(1, device.maxLines());
+        for (DisplayTarget target : displayTargets()) {
+            if (target.id().equals(id)) {
+                return Math.max(1, target.maxLines());
             }
         }
         return 1;
+    }
+
+    /** 无线显示器输出的候选：只列显示链接模块卡绑定的显示设备。 */
+    private java.util.List<DisplayTarget> displayTargets() {
+        java.util.List<DisplayTarget> targets = new java.util.ArrayList<>();
+        for (var device : displayDevices) {
+            targets.add(new DisplayTarget(device.id(), device.name(), Math.max(1, device.maxLines())));
+        }
+        return targets;
+    }
+
+    /**
+     * CB 屏幕显示文本的屏幕候选：CB 屏幕，以及（仅文本积木）外设绑定卡绑定的瞄准组件。
+     * <p>
+     * 瞄准组件只适合显示文字，媒体/视频积木不提供它作为目标。
+     */
+    private java.util.List<DisplayTarget> screenChoices(Node node) {
+        java.util.List<DisplayTarget> choices = new java.util.ArrayList<>();
+        for (var device : displayDevices) {
+            if (device.isScreen()) {
+                choices.add(new DisplayTarget(device.id(), device.name(), 0));
+            }
+        }
+        if ("screen_text".equals(node.typeId()) || "screen_media_place".equals(node.typeId())) {
+            for (var device : peripheralDevices) {
+                if (com.mcl.cbtc.device.DeviceKind.GUNNER_SIGHT.id().equals(device.kind())) {
+                    choices.add(new DisplayTarget(device.id(), device.name(), 1));
+                }
+            }
+        }
+        return choices;
+    }
+
+    /** 屏幕参数的显示名；瞄准组件也按名字显示。 */
+    private String screenChoiceName(Node node, String id) {
+        for (DisplayTarget choice : screenChoices(node)) {
+            if (choice.id().equals(id)) {
+                return choice.name();
+            }
+        }
+        return tr("cbtc.gui.screen_select");
     }
 
     private void clampDisplayLine(Node node) {
@@ -5201,6 +5797,31 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             // 发信目标是输入框：直接打字，Tab 补全候选
             commitParamEdit();
             startParamEdit(n, index);
+            return;
+        }
+        // 高级显示：视频 / 屏幕 / 播放状态 / 音频设备都是下拉选择
+        if ("screen_frame".equals(menuKind(n, index))
+                || "screen_video".equals(menuKind(n, index)) || "screen_state".equals(menuKind(n, index))
+                || "screen_visible".equals(menuKind(n, index))
+                || "screen_border_mode".equals(menuKind(n, index))
+                || "screen_target".equals(menuKind(n, index)) || "screen_fill".equals(menuKind(n, index))) {
+            commitParamEdit();
+            deviceMenuNode = n;
+            deviceMenuIndex = index;
+            deviceMenuScroll = 0;
+            return;
+        }
+        if ("screen_media_place".equals(n.typeId()) && "audio".equals(key)) {
+            commitParamEdit();
+            deviceMenuNode = n;
+            deviceMenuIndex = index;
+            deviceMenuScroll = 0;
+            return;
+        }
+        // 位置参数：打开可视化编辑器（拖拽 / 旋转 / 等比缩放 / 中心点）
+        if (("screen_media_place".equals(n.typeId()) || "screen_text".equals(n.typeId()))
+                && "transform".equals(key)) {
+            openScreenMediaEditor(n, index);
             return;
         }
         // 导航台 / 辅助定位外设：下拉选已绑定的设备
@@ -5642,7 +6263,8 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             return raw;
         }
         if (!"play_sound".equals(type.id())
-                && !"music_play".equals(type.id()) && !"music_play_index".equals(type.id())) {
+                && !"music_play".equals(type.id()) && !"music_play_index".equals(type.id())
+                && !"screen_media_place".equals(type.id()) && !"screen_media_audio".equals(type.id())) {
             return raw;
         }
         try {
@@ -5671,7 +6293,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
 
     /** 积木当前选中的发声设备允许的最大范围。 */
     private int soundRangeLimit(Node node) {
-        String deviceId = node.param("device").trim();
+        // 屏幕控制积木的发声设备参数叫 audio，其余音频积木叫 device
+        String deviceKey = "screen_media_place".equals(node.typeId()) ? "audio" : "device";
+        String deviceId = node.param(deviceKey).trim();
         if (deviceId.isBlank() || com.mcl.cbtc.core.NodeTypes.SOUND_DEVICE_SELF.equals(deviceId)) {
             return speakerInstalled
                     ? com.mcl.cbtc.core.vm.ProgramVM.MAX_SOUND_RANGE_SPEAKER
@@ -5712,6 +6336,53 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         reopening = false;
     }
 
+    /** 打开视频位置编辑器；编辑完成后回到本界面。 */
+    /** 供位置编辑器预览文本时读取当前程序。 */
+    Program programView() {
+        return program;
+    }
+
+    private void openScreenMediaEditor(Node node, int index) {
+        if (minecraft == null) {
+            return;
+        }
+        commitParamEdit();
+        BlockPos anchor = computerPos();
+        var library = com.mcl.cbtc.client.ScreenVideoLibrary.get(anchor);
+        String diskId = library == null ? "" : library.diskId();
+        var entry = com.mcl.cbtc.client.ScreenVideoLibrary.entry(anchor, node.param("video").trim());
+        String targetId = node.param("screen").trim();
+        int screenWidth = 0;
+        int screenHeight = 0;
+        // 瞄准组件的"屏幕"就是玩家视口：按当前 GUI 尺寸给编辑器一个等比例的虚拟屏幕
+        if (isSightTarget(targetId)) {
+            screenWidth = Math.max(1, minecraft.getWindow().getGuiScaledWidth() / 16);
+            screenHeight = Math.max(1, minecraft.getWindow().getGuiScaledHeight() / 16);
+        }
+        int bestArea = -1;
+        for (var device : displayDevices) {
+            if (!device.isScreen()) {
+                continue;
+            }
+            if (!targetId.isBlank() && !targetId.equals(device.id())) {
+                continue;
+            }
+            // 选了"全部屏幕"时取面积最大的一块做预览，避免小屏的尺寸把大屏的内容画歪
+            int area = device.screenWidth() * device.screenHeight();
+            if (area > bestArea) {
+                bestArea = area;
+                screenWidth = device.screenWidth();
+                screenHeight = device.screenHeight();
+            }
+        }
+        com.mcl.cbtc.client.ScreenMediaEditorScreen editor =
+                new com.mcl.cbtc.client.ScreenMediaEditorScreen(this, node, index, anchor, diskId, entry,
+                        screenWidth, screenHeight);
+        reopening = true;
+        minecraft.setScreen(editor);
+        reopening = false;
+    }
+
     @Override
     public boolean isPauseScreen() {
         return false;
@@ -5730,6 +6401,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             case LAN -> 0xFF8C7BC7;
             case INTERNET -> 0xFFD98F4B;
             case DISPLAY -> 0xFFA97BC7;
+            case SCREEN -> 0xFFCC7FA8;
             case AERO -> 0xFF5EB0C7;
             case SOUND -> 0xFF4FA3A5;
         };

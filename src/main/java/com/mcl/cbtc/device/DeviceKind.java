@@ -29,6 +29,7 @@ public enum DeviceKind {
             Data.MAGNETIC, Data.MAGNETIC_X, Data.MAGNETIC_Y, Data.MAGNETIC_Z)),
     TYPEWRITER("typewriter", "CB打字机", List.of()),
     SPEAKER("speaker", "CB音响", List.of()),
+    TRAVELER("traveler", "旅行者", List.of()),
     LECTURE_STONE("lecture_stone", "讲解石", List.of()),
     NAV_TABLE("nav_table", "导航台", List.of()),
     TARGET_LOCATOR("target_locator", "目标定位模块", List.of()),

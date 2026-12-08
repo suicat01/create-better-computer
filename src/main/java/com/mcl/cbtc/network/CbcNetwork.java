@@ -42,6 +42,14 @@ public final class CbcNetwork {
                         sergeant.applyProgram(payload.rows());
                     }
                 }));
+        // 位置编辑器"完成"：让屏幕上的元素立刻套用新的位置 / 图层 / 颜色
+        registrar.playToServer(ScreenPreviewPayload.TYPE, ScreenPreviewPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player().level().getBlockEntity(payload.computerPos())
+                            instanceof CBComputerBlockEntity computer) {
+                        computer.previewScreenElement(payload);
+                    }
+                }));
         registrar.playToClient(SoundPlayPayload.TYPE, SoundPlayPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> ClientHandlers.onSoundPlay(payload)));
         // 瓦列里中士：让客户端那侧的速射炮闩也播开合动画
@@ -67,6 +75,9 @@ public final class CbcNetwork {
                 (payload, context) -> context.enqueueWork(() -> ClientHandlers.onDisplayDevices(payload)));
         registrar.playToClient(DeviceListPayload.TYPE, DeviceListPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> ClientHandlers.onDeviceList(payload)));
+        // 旅行者摄像头：服务端下发结构投影后的世界位姿
+        registrar.playToClient(CameraPosePayload.TYPE, CameraPosePayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> ClientHandlers.onCameraPose(payload)));
         registrar.playToClient(DeviceSelectPayload.TYPE, DeviceSelectPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> ClientHandlers.onDeviceSelect(payload)));
         registrar.playToClient(SightTargetsPayload.TYPE, SightTargetsPayload.STREAM_CODEC,
@@ -96,6 +107,12 @@ public final class CbcNetwork {
                 }));
         registrar.playToClient(GunnerSightLocksPayload.TYPE, GunnerSightLocksPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> ClientHandlers.onSightLocks(payload)));
+        registrar.playToClient(SightDisplayPayload.TYPE, SightDisplayPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> ClientHandlers.onSightDisplay(payload)));
+        registrar.playToClient(SightMediaPayload.TYPE, SightMediaPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> ClientHandlers.onSightMedia(payload)));
+        registrar.playToClient(SightClearPayload.TYPE, SightClearPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> ClientHandlers.onSightClear(payload)));
         registrar.playToServer(DeviceBindPayload.TYPE, DeviceBindPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
                     var stack = context.player().getItemInHand(payload.hand());
@@ -180,6 +197,72 @@ public final class CbcNetwork {
                         com.mcl.cbtc.item.TargetLocatorItem.setPosition(stack, payload.x(), payload.z());
                     }
                 }));
+        // 硬盘视频：清单请求、上传开始/分片/完成
+        registrar.playToServer(HardDriveVideoListRequestPayload.TYPE,
+                HardDriveVideoListRequestPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
+                        com.mcl.cbtc.media.HardDriveVideoStore.requestList(player, payload.pos());
+                    }
+                }));
+        registrar.playToClient(HardDriveVideoListPayload.TYPE, HardDriveVideoListPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> ClientHandlers.onHardDriveVideoList(payload)));
+        registrar.playToServer(ScreenVideoUploadStartPayload.TYPE, ScreenVideoUploadStartPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
+                        com.mcl.cbtc.media.HardDriveVideoStore.start(player, payload.pos(), payload.name(),
+                                payload.width(), payload.height(), payload.fps(), payload.frames(),
+                                payload.bytes(), payload.sha1(), payload.format());
+                    }
+                }));
+        registrar.playToClient(ScreenVideoUploadReadyPayload.TYPE, ScreenVideoUploadReadyPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> ClientHandlers.onScreenVideoUploadReady(payload)));
+        registrar.playToServer(ScreenVideoUploadChunkPayload.TYPE, ScreenVideoUploadChunkPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
+                        com.mcl.cbtc.media.HardDriveVideoStore.chunk(player, payload.uploadId(),
+                                payload.index(), payload.data());
+                    }
+                }));
+        registrar.playToServer(ScreenVideoUploadFinishPayload.TYPE, ScreenVideoUploadFinishPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
+                        com.mcl.cbtc.media.HardDriveVideoStore.finish(player, payload.uploadId());
+                    }
+                }));
+        registrar.playToClient(ScreenVideoUploadResultPayload.TYPE, ScreenVideoUploadResultPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> ClientHandlers.onScreenVideoUploadResult(payload)));
+        // 高级显示：屏幕媒体同步、视频文件按需下载
+        registrar.playToClient(ScreenMediaSyncPayload.TYPE, ScreenMediaSyncPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> ClientHandlers.onScreenMediaSync(payload)));
+        registrar.playToServer(ScreenVideoRequestPayload.TYPE, ScreenVideoRequestPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
+                        com.mcl.cbtc.media.ScreenVideoStreamer.request(player, payload.requestId(),
+                                payload.anchor(), payload.diskId(), payload.videoId(), payload.format());
+                    }
+                }));
+        registrar.playToClient(ScreenVideoChunkPayload.TYPE, ScreenVideoChunkPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> ClientHandlers.onScreenVideoChunk(payload)));
+        // 客户端视频下载进度：广播到全服聊天栏
+        registrar.playToServer(ScreenVideoNoticePayload.TYPE, ScreenVideoNoticePayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof net.minecraft.server.level.ServerPlayer player) {
+                        String key = switch (payload.state()) {
+                            case ScreenVideoNoticePayload.SUCCESS -> "cbtc.chat.video_download_success";
+                            case ScreenVideoNoticePayload.FAIL -> "cbtc.chat.video_download_fail";
+                            case ScreenVideoNoticePayload.RETRY -> "cbtc.chat.video_download_retry";
+                            default -> "cbtc.chat.video_download_start";
+                        };
+                        String name = payload.fileName() == null || payload.fileName().isBlank()
+                                ? "?" : payload.fileName();
+                        player.server.getPlayerList().broadcastSystemMessage(
+                                net.minecraft.network.chat.Component.translatable(key,
+                                        net.minecraft.network.chat.Component.literal(
+                                                player.getGameProfile().getName()),
+                                        net.minecraft.network.chat.Component.literal(name)), false);
+                    }
+                }));
         registrar.playToServer(ProgramRequestPayload.TYPE, ProgramRequestPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
                     if (context.player().level().getBlockEntity(payload.pos())
@@ -200,6 +283,8 @@ public final class CbcNetwork {
                                 new DisplayDevicesPayload(payload.pos(), computer.displayDeviceEntries()));
                         PacketDistributor.sendToPlayer(serverPlayer,
                                 new DeviceListPayload(payload.pos(), computer.peripheralEntries()));
+                        // 视频库清单：积木里的"选择视频"下拉需要
+                        com.mcl.cbtc.media.HardDriveVideoStore.requestList(serverPlayer, payload.pos());
                     }
                 }));
     }

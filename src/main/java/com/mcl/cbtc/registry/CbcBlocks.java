@@ -84,6 +84,16 @@ public final class CbcBlocks {
                             .requiresCorrectToolForDrops()
                             .noOcclusion()));
 
+    /** CB屏幕：可与朝向相同的 CB屏幕 拼接成一面墙。 */
+    public static final DeferredBlock<com.mcl.cbtc.block.CBScreenBlock> CB_SCREEN =
+            BLOCKS.register("cb_screen",
+                    () -> new com.mcl.cbtc.block.CBScreenBlock(BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.METAL)
+                            .strength(2.0F, 6.0F)
+                            .sound(SoundType.METAL)
+                            .requiresCorrectToolForDrops()
+                            .noOcclusion()));
+
     /** 讲解石：没有升级槽的音响，发声范围固定 6 格。 */
     public static final DeferredBlock<com.mcl.cbtc.block.LectureStoneBlock> LECTURE_STONE =
             BLOCKS.register("lecture_stone",
@@ -126,6 +136,16 @@ public final class CbcBlocks {
     public static final DeferredBlock<com.mcl.cbtc.block.AdvancedDisplayLinkBlock> ADVANCED_DISPLAY_LINK =
             BLOCKS.register("advanced_display_link",
                     () -> new com.mcl.cbtc.block.AdvancedDisplayLinkBlock(BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.METAL)
+                            .strength(2.0F, 6.0F)
+                            .sound(SoundType.METAL)
+                            .requiresCorrectToolForDrops()
+                            .noOcclusion()));
+
+    /** 旅行者摄像头：可放在地面、墙面或天花板，扳手可调整 8 个水平朝向，拉条设置视场角。 */
+    public static final DeferredBlock<com.mcl.cbtc.block.TravelerBlock> TRAVELER =
+            BLOCKS.register("traveler",
+                    () -> new com.mcl.cbtc.block.TravelerBlock(BlockBehaviour.Properties.of()
                             .mapColor(MapColor.METAL)
                             .strength(2.0F, 6.0F)
                             .sound(SoundType.METAL)

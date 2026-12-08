@@ -13,6 +13,7 @@ public enum NodeCategory {
     LAN("lan"),
     INTERNET("internet"),
     DISPLAY("display"),
+    SCREEN("screen"),
     AERO("aero"),
     SOUND("sound");
 

@@ -46,6 +46,11 @@ public final class ClientHandlers {
         }
     }
 
+    /** 旅行者摄像头的世界位姿：物理结构内的镜头也跟着结构动。 */
+    public static void onCameraPose(CameraPosePayload payload) {
+        com.mcl.cbtc.client.ScreenCameraTextures.acceptPose(payload);
+    }
+
     /** 外设清单：供"读取外设""当打字机按下"两类积木的下拉使用。 */
     public static void onDeviceList(DeviceListPayload payload) {
         if (Minecraft.getInstance().screen instanceof com.mcl.cbtc.client.ComputerScreen screen) {
@@ -90,6 +95,22 @@ public final class ClientHandlers {
         com.mcl.cbtc.client.GunnerSightLocksClient.accept(payload);
     }
 
+    /** 瞄准组件 HUD 文本：收到电脑「CB屏幕显示文本」写入的一段文字。 */
+    public static void onSightDisplay(SightDisplayPayload payload) {
+        com.mcl.cbtc.client.GunnerSightDisplay.accept(payload);
+    }
+
+    /** 瞄准组件 HUD 媒体：收到电脑「CB屏幕播放媒体」写入的一段视频 / 图片。 */
+    public static void onSightMedia(SightMediaPayload payload) {
+        com.mcl.cbtc.client.GunnerSightMedia.accept(payload);
+    }
+
+    /** 关机 / 重启时清空瞄准组件 HUD 上的媒体、文字与音轨。 */
+    public static void onSightClear(SightClearPayload payload) {
+        com.mcl.cbtc.client.GunnerSightMedia.clear(payload.sightId());
+        com.mcl.cbtc.client.GunnerSightDisplay.clear(payload.sightId());
+    }
+
     /** 局域网加入结果：在聊天栏下方提示成功或失败原因。 */
     public static void onLanJoinResult(LanJoinResultPayload payload) {
         var player = Minecraft.getInstance().player;
@@ -123,6 +144,35 @@ public final class ClientHandlers {
     /** 默念：不发声，只在方块上方浮现一行小字。 */
     public static void onMurmur(MurmurPayload payload) {
         com.mcl.cbtc.client.MurmurTexts.add(payload.key(), payload.pos(), payload.text());
+    }
+
+    /** 硬盘视频清单：更新视频库界面的列表。 */
+    public static void onHardDriveVideoList(HardDriveVideoListPayload payload) {
+        com.mcl.cbtc.client.ScreenVideoLibrary.accept(payload.pos(), payload.diskId(), payload.entries());
+        if (Minecraft.getInstance().screen instanceof com.mcl.cbtc.client.HardDriveVideoScreen screen
+                && screen.matches(payload.pos())) {
+            screen.acceptVideoList(payload.entries(), payload.error());
+        }
+    }
+
+    /** 屏幕媒体状态：缓存下来供方块实体渲染器读取。 */
+    public static void onScreenMediaSync(ScreenMediaSyncPayload payload) {
+        com.mcl.cbtc.client.ScreenMediaClient.accept(payload);
+    }
+
+    /** 屏幕视频文件分片：写入本地缓存。 */
+    public static void onScreenVideoChunk(ScreenVideoChunkPayload payload) {
+        com.mcl.cbtc.client.media.RemoteVideoCache.acceptChunk(payload);
+    }
+
+    /** 服务端允许开始上传：交给上传器读取本地文件并分片发送。 */
+    public static void onScreenVideoUploadReady(ScreenVideoUploadReadyPayload payload) {
+        com.mcl.cbtc.client.media.VideoUploader.acceptReady(payload.uploadId(), payload.error());
+    }
+
+    /** 上传最终结果：成功或失败都回到视频库界面。 */
+    public static void onScreenVideoUploadResult(ScreenVideoUploadResultPayload payload) {
+        com.mcl.cbtc.client.media.VideoUploader.acceptResult(payload.ok(), payload.message());
     }
 
     /** 播放音效。范围 0 表示不限距离。 */
