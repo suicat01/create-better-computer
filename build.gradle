@@ -290,29 +290,50 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 // JCodec 没有对应的 NeoForge mod，直接展开进本模组 jar，避免要求玩家额外安装。
+// 注意：CurseForge 不允许 jar 内包含 .exe / .bat 等可执行文件，
+// JavaCV 的 ffmpeg 发行包里自带 ffmpeg.exe / ffprobe.exe（命令行工具），
+// 本模组只调用 JavaCPP 绑定的 dll 做解码，用不到这两个 exe，打包时统一剔除。
 tasks.named('jar', Jar).configure {
-    from(zipTree('libs/jcodec-0.2.5.jar')) { exclude 'META-INF/**' }
-    from(zipTree('libs/jcodec-javase-0.2.5.jar')) { exclude 'META-INF/**' }
+    from(zipTree('libs/jcodec-0.2.5.jar')) {
+        exclude 'META-INF/**'
+        exclude '**/*.exe'
+        exclude '**/*.bat'
+    }
+    from(zipTree('libs/jcodec-javase-0.2.5.jar')) {
+        exclude 'META-INF/**'
+        exclude '**/*.exe'
+        exclude '**/*.bat'
+    }
     // 原生 FFmpeg：把 Java 绑定和 Windows x64 dll 一起展开进模组 jar
     from(zipTree('libs/javacv/javacv-1.5.14.jar')) {
         exclude 'META-INF/**'
         exclude 'module-info.class'
+        exclude '**/*.exe'
+        exclude '**/*.bat'
     }
     from(zipTree('libs/javacv/ffmpeg-8.1.2-1.5.14.jar')) {
         exclude 'META-INF/**'
         exclude 'module-info.class'
+        exclude '**/*.exe'
+        exclude '**/*.bat'
     }
     from(zipTree('libs/javacv/ffmpeg-8.1.2-1.5.14-windows-x86_64.jar')) {
         exclude 'META-INF/**'
         exclude 'module-info.class'
+        exclude '**/*.exe'
+        exclude '**/*.bat'
     }
     from(zipTree('libs/javacv/javacpp-1.5.14.jar')) {
         exclude 'META-INF/**'
         exclude 'module-info.class'
+        exclude '**/*.exe'
+        exclude '**/*.bat'
     }
     from(zipTree('libs/javacv/javacpp-1.5.14-windows-x86_64.jar')) {
         exclude 'META-INF/**'
         exclude 'module-info.class'
+        exclude '**/*.exe'
+        exclude '**/*.bat'
     }
 }
 
@@ -333,6 +354,8 @@ tasks.register('mergeJavaCv', Jar) {
         from(zipTree("libs/javacv/${name}")) {
             exclude 'META-INF/**'
             exclude 'module-info.class'
+            exclude '**/*.exe'
+            exclude '**/*.bat'
         }
     }
 }
