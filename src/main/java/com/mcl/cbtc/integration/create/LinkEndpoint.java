@@ -33,6 +33,8 @@ public final class LinkEndpoint {
     private int strength;
     /** 开关积木按频率对单独指定的强度；没有指定时回落到全局 strength。 */
     private final Map<String, Integer> keyStrengths = new LinkedHashMap<>();
+    /** 方块实体已卸载：期间所有网络回调都不许触碰世界，否则会把正在卸载的区块重新加载回来。 */
+    private boolean unloaded;
 
     public LinkEndpoint(Supplier<Level> levelRef, BlockPos pos) {
         this(levelRef, pos, true);
@@ -53,6 +55,8 @@ public final class LinkEndpoint {
      * 为空表示不订阅任何频道。
      */
     public void setChannelPairs(List<ItemStack[]> pairs) {
+        // 重新订阅意味着方块实体已经重新加载，恢复网络回调
+        unloaded = false;
         Map<String, Couple<RedstoneLinkNetworkHandler.Frequency>> next = new LinkedHashMap<>();
         for (ItemStack[] pair : pairs) {
             ItemStack first = pair.length > 0 && pair[0] != null ? pair[0] : ItemStack.EMPTY;
@@ -164,7 +168,7 @@ public final class LinkEndpoint {
     /** 让所有已加入的频道重新参与一次网络刷新（相邻方块变动时调用）。 */
     public void refreshNetwork() {
         Level level = level();
-        if (level == null) {
+        if (unloaded || level == null) {
             return;
         }
         for (Channel channel : channels.values()) {
@@ -176,6 +180,9 @@ public final class LinkEndpoint {
 
     /** 退出网络（区块卸载/被破坏时调用）。 */
     public void leave() {
+        // 卸载标记要在退网之前置上：退网会立刻触发 Create 的全网络刷新，
+        // 刷新期间本机与其他正在卸载的电脑都会被回调，必须先拦住
+        unloaded = true;
         for (Channel channel : channels.values()) {
             channel.leave();
         }
@@ -257,7 +264,8 @@ public final class LinkEndpoint {
 
         @Override
         public int getTransmittedStrength() {
-            if (level() != null && level().isClientSide) {
+            Level level = level();
+            if (unloaded || (level != null && level.isClientSide)) {
                 return 0;
             }
             // 开关单独指定的强度优先，其余频率沿用全局强度
@@ -267,7 +275,12 @@ public final class LinkEndpoint {
         @Override
         public void setReceivedStrength(int power) {
             Level level = level();
-            if (level != null && level.getBlockEntity(pos) instanceof CBComputerBlockEntity computer) {
+            // 不能对未加载的区块调用 getBlockEntity：卸载期间会把区块同步加载回来，
+            // 形成"卸载→加载→再卸载"的死循环，保存世界会永远停在 Saving worlds
+            if (unloaded || level == null || !level.isLoaded(pos)) {
+                return;
+            }
+            if (level.getBlockEntity(pos) instanceof CBComputerBlockEntity computer) {
                 computer.onWirelessRedstoneReceived(keyKey(key), Math.max(0, Math.min(15, power)));
             }
         }
@@ -275,14 +288,17 @@ public final class LinkEndpoint {
         @Override
         public boolean isListening() {
             Level level = level();
-            return level != null && level.getBlockEntity(pos) instanceof CBComputerBlockEntity computer
+            if (unloaded || level == null || !level.isLoaded(pos)) {
+                return false;
+            }
+            return level.getBlockEntity(pos) instanceof CBComputerBlockEntity computer
                     && computer.hasWirelessRedstoneModule();
         }
 
         @Override
         public boolean isAlive() {
             Level level = level();
-            if (level == null || level.isClientSide || !level.isLoaded(pos)) {
+            if (unloaded || level == null || level.isClientSide || !level.isLoaded(pos)) {
                 return false;
             }
             return level.getBlockEntity(pos) instanceof CBComputerBlockEntity;

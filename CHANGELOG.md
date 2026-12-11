@@ -1,5 +1,29 @@
 # 更新日志
 
+## 1.1.4.2-beta
+
+> 测试版（Beta）：修复传送后服务端卡死，以及默念浮字的镜像与遮挡问题。
+
+### 修复
+
+- **传送后服务端卡死**：电脑的无线红石链接在区块卸载期间仍会被机械动力网络回调，回调中访问世界会把区块重新加载回来，形成「卸载—加载」死循环，表现为传送后服务端长时间零输出、退出时连保存世界都写不出来，只能强杀进程。现在方块实体卸载时先停止响应网络回调，区块重新加载后再恢复订阅。
+- **默念浮字镜像**：文字朝向改用与相机一致的旋转矩阵，不再水平镜像。此前缩放把 X 轴也取了负值，导致所有默念文字都是反的。
+- **默念浮字被遮挡**：文字不再参与深度测试，贴近方块时不会被上方的方块或结构挡掉。
+
+---
+
+## 1.1.4.2-beta (English)
+
+> Beta release: fixes the server freeze after teleporting, and mirrored / occluded murmur text.
+
+### Fixed
+
+- **Server freeze after teleporting**: a computer's redstone-link endpoints were still called by Create's network while their chunk was unloading, and touching the world during those callbacks reloaded the chunk, creating an unload–load loop that hung the server thread after a teleport (no output for a long time, and not even the world save could be written on shutdown, so the process had to be killed). Endpoints now stop answering network callbacks while their block entity is unloaded and resubscribe once the chunk is loaded again.
+- **Mirrored murmur text**: the text now uses the camera's rotation matrix, so it is no longer horizontally mirrored. The old scale negated the X axis as well, which rendered every murmur text backwards.
+- **Occluded murmur text**: the text no longer takes part in the depth test, so it is not hidden by blocks or structures above it when you stand close.
+
+---
+
 ## 1.1.4.1
 
 > 修复版（Patch）：修复 CB屏幕 视频放置后卡在第一帧、保存到硬盘过慢，以及首次播放黑屏等待。

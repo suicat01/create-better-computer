@@ -2,7 +2,7 @@
 
 一个基于 NeoForge 1.21.1 的机械动力（Create）附属模组：用积木搭程序的 **CB电脑**，附带拓展模块、外设绑定、无线红石、局域网 / 互联网通信、齿轮箱控制、无线显示、网络音乐与航空学联动。
 
-版本：1.1.4.1（正式版）
+版本：1.1.4.2-beta（测试版）
 
 ## 能做什么
 
@@ -19,7 +19,7 @@
 
 1. 安装 NeoForge 21.1.228+（Minecraft 1.21.1）与 Java 21。
 2. 把前置模组放进 `mods/`：**Create 6.0.10**、**Create Aeronautics 1.3.2**、**Sable 2.0.6**。
-3. 把 `cbtc-1.1.4.1.jar` 放进 `mods/`。
+3. 把 `cbtc-1.1.4.2-beta.jar` 放进 `mods/`。
 4. 可选：JEI（查看捏塑与配方）、Curios（磁石挂件放任意饰品槽）、网络音乐机（网络歌曲积木）。
 
 ## 文档
@@ -40,7 +40,7 @@ gradlew.bat build
 ./gradlew build
 ```
 
-构建产物位于 `build/libs/cbtc-1.1.4.1.jar`。
+构建产物位于 `build/libs/cbtc-1.1.4.2-beta.jar`。
 
 ## 目录结构
 
@@ -69,7 +69,7 @@ MIT
 
 A Create add-on for NeoForge 1.21.1: the **CB Computer** is a console you program with stacked blocks, bundled with expander modules, peripheral binding, wireless redstone, LAN / Internet messaging, gearbox control, wireless displays, network music and Aeronautics integration.
 
-Version: 1.1.4.1 (Release)
+Version: 1.1.4.2-beta (Beta)
 
 ## What it does
 
@@ -86,7 +86,7 @@ Version: 1.1.4.1 (Release)
 
 1. Install NeoForge 21.1.228+ (Minecraft 1.21.1) and Java 21.
 2. Put the dependencies into `mods/`: **Create 6.0.10**, **Create Aeronautics 1.3.2**, **Sable 2.0.6**.
-3. Put `cbtc-1.1.4.1.jar` into `mods/`.
+3. Put `cbtc-1.1.4.2-beta.jar` into `mods/`.
 4. Optional: JEI (sculpting and recipes), Curios (put the lodestone charm in any trinket slot), Net Music (network song blocks).
 
 ## Documentation
@@ -107,7 +107,7 @@ gradlew.bat build
 ./gradlew build
 ```
 
-The output jar is `build/libs/cbtc-1.1.4.1.jar`.
+The output jar is `build/libs/cbtc-1.1.4.2-beta.jar`.
 
 ## Repository layout
 

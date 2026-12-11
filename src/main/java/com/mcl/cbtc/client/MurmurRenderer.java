@@ -1,7 +1,6 @@
 package com.mcl.cbtc.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import java.util.List;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -49,15 +48,16 @@ public class MurmurRenderer<T extends BlockEntity> implements BlockEntityRendere
         for (MurmurTexts.Entry entry : entries) {
             poseStack.pushPose();
             poseStack.translate(ANCHOR_X, ANCHOR_Y, ANCHOR_Z);
-            poseStack.mulPose(Axis.YN.rotationDegrees(camera.getYRot()));
-            poseStack.mulPose(Axis.XN.rotationDegrees(-camera.getXRot()));
-            poseStack.scale(-0.025F, -0.025F, 0.025F);
+            // 朝向与缩放照搬原版名牌：camera.rotation() 让文字正面朝向镜头，
+            // 缩放只把 Y 取负（字体坐标 Y 向下），X 也取负会让字形水平镜像
+            poseStack.mulPose(camera.rotation());
+            poseStack.scale(0.025F, -0.025F, 0.025F);
 
             Matrix4f matrix = poseStack.last().pose();
             Component line = Component.literal(entry.text());
             float x = -font.width(line) / 2.0F;
             font.drawInBatch(line, x, 0, 0xFFFFFFFF, false,
-                    matrix, buffer, Font.DisplayMode.NORMAL,
+                    matrix, buffer, Font.DisplayMode.SEE_THROUGH,
                     background, LightTexture.FULL_BRIGHT);
             poseStack.popPose();
         }
